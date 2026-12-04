@@ -63,9 +63,11 @@ export function goBack() {
 }
 
 export function hideActionSheet() {
-    try {
-        findByProps("openLazy", "hideActionSheet")?.hideActionSheet?.();
-    } catch { }
+    const sheets = findByProps("openLazy", "hideActionSheet") as Any;
+    // Android opens the message sheet under its own key; close that and whatever is on top
+    for (const key of ["MessageLongPressActionSheet", undefined]) {
+        try { sheets?.hideActionSheet?.(key); } catch { }
+    }
 }
 
 export interface SheetOption { label: string; onPress(): void; isDestructive?: boolean; }
