@@ -17,7 +17,7 @@ https://shibahex.github.io/revenge-favorites/media-manager/
   **★ Favorite**, **★ Favorite with tag…**, **📱 Local favorite** (stored only on the phone),
   **Edit tags…**, **Remove from favorites**, **Save to phone**, **Media Manager**.
 - Media Manager: grid of all favorites with folder/tag chips and search. Tap to send to the
-  open chat, hold for tags / local / save / remove. Hidden folders stay hidden until you tap 🔒.
+  open chat, hold for tags / local / save / remove.
 - Tags, folders and local favorites are per Discord account and stay on the phone.
   Move them to/from the PC with **Copy export for PC** / **Import from clipboard** in the plugin
   settings (Vesktop: Media Manager → Export for phone / Import).
