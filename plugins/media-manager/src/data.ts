@@ -5,6 +5,7 @@ import { storage } from "@vendetta/plugin";
 
 import { currentUserId, discordFavs, FavRecord, updateFavs } from "./discord";
 import { favLink, findKey, Media } from "./media";
+import { stripTags } from "./tagCodec";
 import { findParts, isPacked, pack, Part, unpack } from "./pack";
 
 type Any = Record<string, any>;
@@ -21,6 +22,10 @@ export interface Account {
     noSave?: boolean;
     /** also save to the phone whenever you favorite something */
     autoSave?: boolean;
+    /** don't sync tags through Discord's favorites */
+    noSync?: boolean;
+    /** favorite key -> tags as of the last sync (see tagSync.ts) */
+    synced?: Record<string, string>;
 }
 
 /* ---------- change notifications (for screens) ---------- */
@@ -116,7 +121,7 @@ export function getFolders(includeHidden = !isLocked()): Folder[] {
     ];
 }
 
-const hiddenTagNames = () => {
+export const hiddenTagNames = () => {
     const { tags, folders } = rules();
     const hidden = new Set(folders.filter(f => f.hidden).map(f => f.name));
     return new Set(tags.filter(t => hidden.has(t.folder)).map(t => t.name));
@@ -138,6 +143,8 @@ export function addFolder(raw: string, hidden = false) {
     setLines([...account().rules.trimEnd().split("\n"), "", `[${name}]${hidden ? " (hidden)" : ""}`]);
     return name;
 }
+
+export const tagNames = () => rules().tags.map(t => t.name);
 
 export function addTag(raw: string, folder = "", keywords: string[] = []) {
     const name = cleanName(raw);
@@ -200,7 +207,7 @@ export function allFavorites(): Fav[] {
         .filter(([url]) => !privUrls.has(url))
         .map(([url, g]) => ({
             url,
-            src: g.src ?? url,
+            src: stripTags(g.src ?? url),
             width: g.width ?? 0,
             height: g.height ?? 0,
             video: g.format === 2,

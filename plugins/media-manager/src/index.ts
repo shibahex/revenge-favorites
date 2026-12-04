@@ -7,6 +7,7 @@ import { Manager } from "./pages/Manager";
 
 import { patchMessageSheet, unpatchAll } from "./sheet";
 import Settings from "./Settings";
+import { startSync, stopSync } from "./tagSync";
 
 let unregister: (() => void) | null = null;
 
@@ -14,6 +15,7 @@ export default {
     onLoad() {
         try {
             patchMessageSheet();
+            startSync();
         } catch (e) {
             logger.error("[Media Manager] failed to start", e);
         }
@@ -38,6 +40,7 @@ export default {
     },
     onUnload() {
         unpatchAll();
+        stopSync();
         unregister?.();
         unregister = null;
     },
