@@ -5,7 +5,7 @@
 
 import { logger } from "@vendetta";
 import { find } from "@vendetta/metro";
-import { React } from "@vendetta/metro/common";
+import { React, ReactNative as RN } from "@vendetta/metro/common";
 import { after } from "@vendetta/patcher";
 
 type Any = Record<string, any>;
@@ -42,15 +42,17 @@ export function patchYouButton(onPress: () => void): () => void {
         const props = args?.[0];
         if (!props || props.__accountSwitcher || !EDIT_PROFILE.test(textOf(props))) return res;
         const ours = React.createElement(Button, {
+            ...props,
             __accountSwitcher: true,
             key: "account-switcher",
             text: "Switch Account",
-            variant: "secondary",
-            size: props.size,
-            grow: props.grow,
-            onPress,
-            style: { marginTop: 8 }
+            accessibilityLabel: "Switch Account",
+            icon: undefined,
+            onPress
         });
-        return React.createElement(React.Fragment, null, res, ours);
+        // stack both in a column that takes Edit Profile's place, so they're the same width and line up
+        return React.createElement(RN.View, {
+            style: { flexDirection: "column", alignSelf: "stretch", flexGrow: props.grow ? 1 : undefined, flexShrink: 1, gap: 8 }
+        }, res, ours);
     });
 }
