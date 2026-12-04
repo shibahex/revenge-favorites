@@ -1,0 +1,7 @@
+{
+    "name": "Favorite Manager",
+    "description": "Favorite pictures, videos and GIFs from the long-press menu, tag them into folders, keep private phone-only favorites, hide folders, save to your phone, and browse everything in a favorites manager. Tags move to/from the Vesktop FavoriteManager plugin by export/import.",
+    "authors": [{ "name": "shibahex" }],
+    "main": "src/index.ts",
+    "vendetta": { "icon": "ic_star_filled" }
+}

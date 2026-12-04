@@ -1,0 +1,88 @@
+import { clipboard, React, ReactNative as RN } from "@vendetta/metro/common";
+import { showConfirmationAlert, showInputAlert } from "@vendetta/ui/alerts";
+import { Forms } from "@vendetta/ui/components";
+import { showToast } from "@vendetta/ui/toasts";
+
+import { account, allFavorites, changed, exportData, getFolders, importData, onDataChange } from "./data";
+import { currentUser, openPage } from "./discord";
+import { Manager } from "./pages/Manager";
+
+const { FormSection, FormRow, FormSwitchRow, FormText } = Forms as any;
+
+function runImport(text: string) {
+    try {
+        const r = importData(text);
+        showToast(`Imported: ${r.tagged} tag${r.tagged === 1 ? "" : "s"} on favorites, ${r.newTags} new tag names, ${r.priv} private`);
+    } catch (e: any) {
+        showToast(e?.message ?? "Import failed");
+    }
+}
+
+export default function Settings() {
+    const [, setTick] = React.useState(0);
+    React.useEffect(() => onDataChange(() => setTick(t => t + 1)), []);
+    const a = account();
+    const user = currentUser();
+    const tagNames = getFolders(true).reduce((n, f) => n + f.tags.length, 0);
+
+    return (
+        <RN.ScrollView style={{ flex: 1 }}>
+            <FormSection title={`Account: ${user?.username ?? "unknown"}`}>
+                <FormText style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+                    {allFavorites().length} favorites · {tagNames} tags · {a.private.length} private (phone only). Each account has its own tags.
+                </FormText>
+                <FormRow label="Open favorites manager" onPress={() => openPage("Favorites", () => <Manager />)} />
+            </FormSection>
+
+            <FormSection title="Move tags between PC and phone">
+                <FormRow
+                    label="Import from clipboard"
+                    subLabel="Copy the export from Vesktop (Favorites manager → Export for phone), then tap here. Adds to what's here, never removes."
+                    onPress={async () => {
+                        const text = await clipboard.getString();
+                        if (text?.trim()) runImport(text);
+                        else showInputAlert({ title: "Paste export", placeholder: "Paste here", confirmText: "Import", cancelText: "Cancel", onConfirm: runImport });
+                    }}
+                />
+                <FormRow
+                    label="Paste export manually…"
+                    onPress={() => showInputAlert({ title: "Paste export", placeholder: "Paste here", confirmText: "Import", cancelText: "Cancel", onConfirm: runImport })}
+                />
+                <FormRow
+                    label="Copy export for PC"
+                    subLabel="Copies this phone's tags, folders and private favorites. Import it in Vesktop's Favorites manager."
+                    onPress={() => { clipboard.setString(exportData()); showToast("Copied export"); }}
+                />
+            </FormSection>
+
+            <FormSection title="Saving to phone">
+                <FormSwitchRow
+                    label="Allow saving on this account"
+                    subLabel="Off: no Save to phone options for this account."
+                    value={!a.noSave}
+                    onValueChange={(v: boolean) => { a.noSave = !v; changed(); }}
+                />
+                <FormSwitchRow
+                    label="Also save when favoriting"
+                    subLabel="Favoriting (not private) also saves the file to your gallery."
+                    disabled={!!a.noSave}
+                    value={!!a.autoSave && !a.noSave}
+                    onValueChange={(v: boolean) => { a.autoSave = v; changed(); }}
+                />
+            </FormSection>
+
+            <FormSection title="Danger zone">
+                <FormRow
+                    label="Clear this account's tags and folders"
+                    onPress={() => showConfirmationAlert({
+                        title: "Clear tags?",
+                        content: "Removes this account's tags and folders on this phone. Favorites themselves stay.",
+                        confirmText: "Clear",
+                        cancelText: "Cancel",
+                        onConfirm: () => { a.rules = ""; a.tags = {}; changed(); }
+                    })}
+                />
+            </FormSection>
+        </RN.ScrollView>
+    );
+}
