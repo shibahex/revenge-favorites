@@ -26,7 +26,7 @@ function TagPicker({ media, favorite }: Props) {
         if (favorite) {
             const fresh = media.filter(m => !favKeyOf(m));
             fresh.forEach(m => addFavorite(m, favorite === "private"));
-            if (fresh.length) showToast(favorite === "private" ? "Privately favorited" : "Favorited");
+            if (fresh.length) showToast(favorite === "private" ? "Saved as a local favorite" : "Favorited");
         }
         toggleTag(keys(), tag);
     };
@@ -72,6 +72,6 @@ function TagPicker({ media, favorite }: Props) {
 }
 
 export function openTagPicker(media: Media[], favorite?: Props["favorite"]) {
-    const title = favorite === "private" ? "Private favorite with tag" : favorite ? "Favorite with tag" : "Tags";
+    const title = favorite === "private" ? "Local favorite with tag" : favorite ? "Favorite with tag" : "Tags";
     openPage(title, () => <TagPicker media={media} favorite={favorite} />);
 }

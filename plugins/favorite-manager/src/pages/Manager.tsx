@@ -100,7 +100,7 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
                 ? <RN.Image source={{ uri }} style={{ width: size, height: size }} resizeMode="cover" onError={() => setFailed(true)} />
                 : <RN.View style={styles.noPreview}><RN.Text style={styles.noPreviewText}>{failed ? "Unavailable" : fav.video ? "Video" : "No preview"}</RN.Text></RN.View>}
             {fav.video && <RN.Text style={styles.videoMark}>▶</RN.Text>}
-            {fav.private && <RN.View style={styles.badge}><RN.Text style={styles.badgeText}>PHONE</RN.Text></RN.View>}
+            {fav.private && <RN.View style={styles.badge}><RN.Text style={styles.badgeText}>LOCAL</RN.Text></RN.View>}
             {!!tagLine && <RN.View style={styles.tags}><RN.Text style={styles.tagsText} numberOfLines={1}>{tagLine}</RN.Text></RN.View>}
         </RN.Pressable>
     );
@@ -111,8 +111,8 @@ function tileMenu(fav: Fav) {
     showOptions(tagsOf(fav.url).join(", ") || "Favorite", [
         { label: "Tags…", onPress: () => openTagPicker([fav]) },
         {
-            label: priv ? "Move to Discord favorites (synced)" : "Make private (this phone only)",
-            onPress: () => { priv ? makePublic(fav.url) : makePrivate(fav.url); showToast(priv ? "Moved to Discord favorites" : "Made private"); }
+            label: priv ? "Move to Discord favorites (synced)" : "Make local (this phone only)",
+            onPress: () => { priv ? makePublic(fav.url) : makePrivate(fav.url); showToast(priv ? "Moved to Discord favorites" : "Moved to local favorites"); }
         },
         ...(account().noSave ? [] : [{
             label: "Save to phone",
@@ -195,7 +195,7 @@ export function Manager() {
             <RN.ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
                 <Chip label="All" count={favs.length} on={filter === ALL} onPress={() => setFilter(ALL)} />
                 <Chip label="Untagged" count={untagged} on={filter === UNTAGGED} onPress={() => setFilter(UNTAGGED)} />
-                {privCount > 0 && <Chip label="Private" count={privCount} on={filter === PRIVATE} onPress={() => setFilter(PRIVATE)} />}
+                {privCount > 0 && <Chip label="Local" count={privCount} on={filter === PRIVATE} onPress={() => setFilter(PRIVATE)} />}
                 {visibleTags.map(t => (
                     <Chip key={t.name} label={t.name} count={counts.get(t.name) ?? 0} on={filter === t.name} onPress={() => setFilter(filter === t.name ? ALL : t.name)} />
                 ))}

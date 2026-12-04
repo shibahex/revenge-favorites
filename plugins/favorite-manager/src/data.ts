@@ -1,4 +1,4 @@
-// Per-account data (tags, folders, private favorites, settings), stored in the plugin's own
+// Per-account data (tags, folders, local favorites, settings), stored in the plugin's own
 // storage on the phone. Nothing here is uploaded anywhere.
 
 import { storage } from "@vendetta/plugin";

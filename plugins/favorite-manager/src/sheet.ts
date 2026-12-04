@@ -45,7 +45,7 @@ function favorite(media: Media[], privately: boolean) {
     const what = describe(media);
     if (!privately && account().autoSave && !account().noSave)
         save(media).then(() => showToast(`Favorited ${what} and saved to phone`), () => showToast(`Favorited ${what} (couldn't save to phone)`));
-    else showToast(privately ? `Privately favorited ${what}` : `Favorited ${what}`);
+    else showToast(privately ? `Saved ${what} as a local favorite` : `Favorited ${what}`);
 }
 
 function rowsFor(message: Any) {
@@ -57,7 +57,7 @@ function rowsFor(message: Any) {
         if (!fav) {
             rows.push(row(`★ Favorite ${what}`, () => { hideActionSheet(); favorite(media, false); }, "fm-fav"));
             rows.push(row("★ Favorite with tag…", () => { hideActionSheet(); openTagPicker(media, "discord"); }, "fm-fav-tag"));
-            rows.push(row("🔒 Private favorite (this phone only)", () => { hideActionSheet(); favorite(media, true); }, "fm-fav-priv"));
+            rows.push(row("📱 Local favorite (this phone only)", () => { hideActionSheet(); favorite(media, true); }, "fm-fav-priv"));
         } else {
             rows.push(row("★ Favorited · Edit tags…", () => { hideActionSheet(); openTagPicker(media); }, "fm-tags"));
             rows.push(row("Remove from favorites", () => {

@@ -12,7 +12,7 @@ const { FormSection, FormRow, FormSwitchRow, FormText } = Forms as any;
 function runImport(text: string) {
     try {
         const r = importData(text);
-        showToast(`Imported: ${r.tagged} tag${r.tagged === 1 ? "" : "s"} on favorites, ${r.newTags} new tag names, ${r.priv} private`);
+        showToast(`Imported: ${r.tagged} tag${r.tagged === 1 ? "" : "s"} on favorites, ${r.newTags} new tag names, ${r.priv} local`);
     } catch (e: any) {
         showToast(e?.message ?? "Import failed");
     }
@@ -29,7 +29,7 @@ export default function Settings() {
         <RN.ScrollView style={{ flex: 1 }}>
             <FormSection title={`Account: ${user?.username ?? "unknown"}`}>
                 <FormText style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-                    {allFavorites().length} favorites · {tagNames} tags · {a.private.length} private (phone only). Each account has its own tags.
+                    {allFavorites().length} favorites · {tagNames} tags · {a.private.length} local (only on this phone). Each account has its own tags.
                 </FormText>
                 <FormRow label="Open favorites manager" onPress={() => openPage("Favorites", () => <Manager />)} />
             </FormSection>
@@ -50,7 +50,7 @@ export default function Settings() {
                 />
                 <FormRow
                     label="Copy export for PC"
-                    subLabel="Copies this phone's tags, folders and private favorites. Import it in Vesktop's Favorites manager."
+                    subLabel="Copies this phone's tags, folders and local favorites. Import it in Vesktop's Favorites manager."
                     onPress={() => { clipboard.setString(exportData()); showToast("Copied export"); }}
                 />
             </FormSection>
