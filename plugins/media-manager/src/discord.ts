@@ -2,7 +2,7 @@
 
 import { logger } from "@vendetta";
 import { findByProps, findByStoreName } from "@vendetta/metro";
-import { React, ReactNative as RN } from "@vendetta/metro/common";
+import { React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
 import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
 
@@ -57,14 +57,23 @@ export function sendToCurrentChannel(content: string) {
 /** Screens we opened as popups, newest last, so goBack() closes the right one. */
 const openScreens: { close(): void; }[] = [];
 
+// Discord's colors are theme tokens, not color strings: they only work through a themed stylesheet
+const frameStyles = stylesheet.createThemedStyleSheet({
+    root: { flex: 1, backgroundColor: semanticColors.BACKGROUND_PRIMARY },
+    title: { flex: 1, fontSize: 18, fontWeight: "700", color: semanticColors.HEADER_PRIMARY },
+    close: { fontSize: 20, color: semanticColors.INTERACTIVE_NORMAL }
+});
+/** solid fallback underneath, in case the theme color doesn't resolve */
+const SOLID = { backgroundColor: "#1e1f22" };
+
 function ScreenFrame({ title, render, onClose }: { title: string; render: () => any; onClose(): void; }) {
     const insets = findByProps("useSafeAreaInsets")?.useSafeAreaInsets?.() ?? { top: 0, bottom: 0 };
     const h = React.createElement;
-    return h(RN.View, { style: { flex: 1, backgroundColor: semanticColors.BACKGROUND_PRIMARY ?? "#313338", paddingTop: insets.top, paddingBottom: insets.bottom } },
+    return h(RN.View, { style: [{ flex: 1 }, SOLID, frameStyles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }] },
         h(RN.View, { style: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 10 } },
-            h(RN.Text, { style: { flex: 1, fontSize: 18, fontWeight: "700", color: semanticColors.HEADER_PRIMARY ?? "#fff" } }, title),
+            h(RN.Text, { style: [{ color: "#fff" }, frameStyles.title] }, title),
             h(RN.Pressable, { onPress: onClose, hitSlop: 12, style: { paddingHorizontal: 10, paddingVertical: 4 } },
-                h(RN.Text, { style: { fontSize: 20, color: semanticColors.INTERACTIVE_NORMAL ?? "#ccc" } }, "✕"))),
+                h(RN.Text, { style: [{ color: "#ccc" }, frameStyles.close] }, "✕"))),
         h(RN.View, { style: { flex: 1 } }, h(render)));
 }
 
@@ -105,7 +114,7 @@ export function openPage(title: string, render: () => any, navigation?: Any) {
     if (typeof sheets?.openLazy === "function") {
         try {
             const key = "MediaManagerScreen";
-            const Sheet = () => React.createElement(RN.View, { style: { height: RN.Dimensions.get("window").height * 0.88 } },
+            const Sheet = () => React.createElement(RN.View, { style: [{ height: RN.Dimensions.get("window").height * 0.88 }, SOLID, frameStyles.root] },
                 React.createElement(ScreenFrame, { title, render, onClose: () => sheets.hideActionSheet(key) }));
             sheets.openLazy(Promise.resolve({ default: Sheet }), key, {});
             openScreens.push({ close: () => sheets.hideActionSheet(key) });
