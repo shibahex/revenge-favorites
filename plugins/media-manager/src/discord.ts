@@ -2,6 +2,7 @@
 
 import { logger } from "@vendetta";
 import { findByProps, findByStoreName } from "@vendetta/metro";
+import { showToast } from "@vendetta/ui/toasts";
 
 type Any = Record<string, any>;
 
@@ -49,11 +50,32 @@ export function sendToCurrentChannel(content: string) {
 
 /* ---------- navigation / sheets ---------- */
 
-/** Opens a full-screen page rendered by `render` (Revenge's custom page route). */
-export function openPage(title: string, render: () => any) {
-    const nav = findByProps("getRootNavigationRef")?.getRootNavigationRef?.();
-    if (!nav) throw new Error("Navigation wasn't found");
-    nav.navigate("VendettaCustomPage", { title, render });
+/**
+ * Opens a full-screen page rendered by `render`, through Revenge's custom page route.
+ * Pass `navigation` (from NavigationNative.useNavigation) when called from a settings screen.
+ */
+export function openPage(title: string, render: () => any, navigation?: Any) {
+    const params = { title, render };
+    const attempts: [string, () => void][] = [];
+    if (navigation?.push) attempts.push(["screen push", () => navigation.push("BUNNY_CUSTOM_PAGE", params)]);
+    const root = (() => {
+        try { return findByProps("getRootNavigationRef")?.getRootNavigationRef?.(); } catch { return null; }
+    })();
+    if (root?.navigate) {
+        attempts.push(["root BUNNY_CUSTOM_PAGE", () => root.navigate("BUNNY_CUSTOM_PAGE", params)]);
+        attempts.push(["root VendettaCustomPage", () => root.navigate("VendettaCustomPage", params)]);
+    }
+    const errors: string[] = [];
+    for (const [name, go] of attempts) {
+        try {
+            go();
+            return;
+        } catch (e: any) {
+            errors.push(`${name}: ${e?.message ?? e}`);
+        }
+    }
+    logger.error("[Media Manager] couldn't open page", errors);
+    showToast(`Couldn't open ${title}${errors.length ? ` (${errors[0]})` : " (no navigation found)"}`);
 }
 
 export function goBack() {
@@ -80,6 +102,21 @@ export function showOptions(title: string, options: SheetOption[]) {
         return;
     }
     throw new Error("Action sheets weren't found");
+}
+
+/* ---------- picking a file ---------- */
+
+/** Lets you pick a file with Android's file picker and returns its text, or null if cancelled. */
+export async function pickTextFile(): Promise<string | null> {
+    const picker = findByProps("getDocumentAsync") as Any;
+    if (typeof picker?.getDocumentAsync !== "function") throw new Error("File picking isn't available on this Discord version, use the clipboard instead");
+    const res = await picker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: false });
+    if (!res || res.canceled || res.type === "cancel") return null;
+    const uri: string | undefined = res.assets?.[0]?.uri ?? res.uri;
+    if (!uri) return null;
+    const fs = findByProps("readAsStringAsync") as Any;
+    if (typeof fs?.readAsStringAsync === "function") return fs.readAsStringAsync(uri);
+    return (await fetch(uri)).text();
 }
 
 /* ---------- saving to the phone ---------- */

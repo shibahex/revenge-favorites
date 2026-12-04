@@ -1,10 +1,10 @@
-import { clipboard, React, ReactNative as RN } from "@vendetta/metro/common";
+import { clipboard, NavigationNative, React, ReactNative as RN } from "@vendetta/metro/common";
 import { showConfirmationAlert, showInputAlert } from "@vendetta/ui/alerts";
 import { Forms } from "@vendetta/ui/components";
 import { showToast } from "@vendetta/ui/toasts";
 
 import { account, allFavorites, changed, exportData, getFolders, importData, onDataChange } from "./data";
-import { currentUser, openPage } from "./discord";
+import { currentUser, openPage, pickTextFile } from "./discord";
 import { Manager } from "./pages/Manager";
 
 const { FormSection, FormRow, FormSwitchRow, FormText } = Forms as any;
@@ -21,6 +21,7 @@ function runImport(text: string) {
 export default function Settings() {
     const [, setTick] = React.useState(0);
     React.useEffect(() => onDataChange(() => setTick(t => t + 1)), []);
+    const navigation = NavigationNative.useNavigation();
     const a = account();
     const user = currentUser();
     const tagNames = getFolders(true).reduce((n, f) => n + f.tags.length, 0);
@@ -31,7 +32,7 @@ export default function Settings() {
                 <FormText style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
                     {allFavorites().length} favorites · {tagNames} tags · {a.private.length} local (only on this phone). Each account has its own tags.
                 </FormText>
-                <FormRow label="Open Media Manager" onPress={() => openPage("Media Manager", () => <Manager />)} />
+                <FormRow label="Open Media Manager" onPress={() => openPage("Media Manager", () => <Manager />, navigation)} />
             </FormSection>
 
             <FormSection title="Move tags between PC and phone">
@@ -42,6 +43,18 @@ export default function Settings() {
                         const text = await clipboard.getString();
                         if (text?.trim()) runImport(text);
                         else showInputAlert({ title: "Paste export", placeholder: "Paste here", confirmText: "Import", cancelText: "Cancel", onConfirm: runImport });
+                    }}
+                />
+                <FormRow
+                    label="Import from file…"
+                    subLabel="Pick the export file (Vesktop: Media Manager → Save export file…), e.g. from Downloads."
+                    onPress={async () => {
+                        try {
+                            const text = await pickTextFile();
+                            if (text) runImport(text);
+                        } catch (e: any) {
+                            showToast(e?.message ?? "Couldn't read that file");
+                        }
                     }}
                 />
                 <FormRow
