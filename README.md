@@ -19,7 +19,7 @@ https://shibahex.github.io/revenge-favorites/media-manager/
 - `/manager` in any chat opens the Media Manager.
 - Media Manager: grid of all favorites with folder/tag chips and search. Tap to send to the
   open chat, hold for tags / local / save / remove.
-- Tags sync with the PC automatically through Discord's favorites (stored as `#__tag1__tag2`
+- Tags sync with the PC automatically through Discord's favorites (stored as `#mm=tag1,tag2;`
   at the end of each favorite's media link). Turn off with "Sync tags through Discord favorites".
 - Folders and local favorites are per Discord account and stay on the phone.
   Move them to/from the PC with **Copy export for PC** / **Import from clipboard** in the plugin

@@ -84,7 +84,7 @@ export default function Settings() {
             <FormSection title="Tag sync">
                 <FormSwitchRow
                     label="Sync tags through Discord favorites"
-                    subLabel="Tags go along with your favorites (as #__tag1__tag2 at the end of each media link), so the PC and phone stay in sync without exporting. Hidden folders' tags are never added."
+                    subLabel="Tags go along with your favorites (as #mm=tag1,tag2; at the end of each media link), so the PC and phone stay in sync without exporting. Hidden folders' tags are never added."
                     value={!a.noSync}
                     onValueChange={(v: boolean) => { a.noSync = !v; changed(); }}
                 />

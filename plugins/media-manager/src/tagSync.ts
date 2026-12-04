@@ -2,13 +2,14 @@
 
 import { logger } from "@vendetta";
 
-import { account, addTag, changed, dataVersion, hiddenTagNames, onDataChange, tagNames, tagsOf } from "./data";
+import { account, addTag, allTags, changed, dataVersion, hiddenTagNames, onDataChange, replaceTag, tagNames, tagsOf } from "./data";
 import { currentUserId, discordFavs, onFavsChange, updateFavs } from "./discord";
-import { Synced, syncOnce } from "./tagCodec";
+import { cleanTag, Synced, syncOnce } from "./tagCodec";
 
 /** skip passes when neither favorites nor tags changed */
 let seen: { favs: unknown; data: number; user: string; } | null = null;
 
+let fixedFor = "";
 let timer: ReturnType<typeof setTimeout> | undefined;
 let running = false;
 const offs: (() => void)[] = [];
@@ -22,7 +23,12 @@ export function syncNow(force = false) {
     running = true;
     try {
         const a = account();
-        const last: Record<string, Synced | string> = { ...(a.synced ?? {}) };
+        if (fixedFor !== user) {
+            fixedFor = user;
+            try { fixBrokenTags(); } catch (e) { logger.error("[Media Manager] fixing tags failed", e); }
+            if (a.synced) delete a.synced;
+        }
+        const last: Record<string, Synced | string> = { ...(a.synced2 ?? {}) };
         const hidden = hiddenTagNames();
         let touched = false;
         const n = syncOnce({
@@ -39,7 +45,7 @@ export function syncNow(force = false) {
                 });
             },
             last,
-            saveLast: () => { a.synced = last; }
+            saveLast: () => { a.synced2 = last; }
         });
         if (touched) changed();
         seen = { favs: n ? null : favs, data: dataVersion(), user };
@@ -56,6 +62,14 @@ const schedule = () => {
     clearTimeout(timer);
     timer = setTimeout(() => syncNow(), 5000);
 };
+
+/** Tags the older sync format broke (like "asian&&&&") go back to their real name. */
+function fixBrokenTags() {
+    for (const t of allTags()) {
+        const clean = cleanTag(t.name);
+        if (clean && clean !== t.name) replaceTag(t.name, clean, t.folder);
+    }
+}
 
 export function startSync() {
     offs.push(onDataChange(schedule), onFavsChange(schedule));

@@ -1,30 +1,42 @@
 
 // Tags ride along inside Discord's own favorites (which Discord syncs between devices), as a
-// "#__tag1__tag2" ending on each favorite's media link. Browsers never send the # part, so the
+// "#mm=tag1,tag2;" ending on each favorite's media link. Browsers never send the # part, so the
 // media still loads, and the link you send in chat (the favorite's key) isn't touched.
+// The ";" closes it, so anything other code tacks on afterwards (like "&width=") is ignored.
 // Same file in the phone plugin.
 
-export const MARK = "#__";
+const OURS = /#mm=([A-Za-z0-9%\-_.!~*'(),]*);/;
+/** older "#__tag1__tag2" format, read once and replaced */
+const LEGACY = /#__([^#]*)$/;
+/** characters that can't be in a tag name (junk from the older format) */
+const JUNK = /[&?=;#,:[\]\n]/g;
 
-const enc = (t: string) => encodeURIComponent(t).replace(/_/g, "%5F");
 const dec = (t: string) => {
     try { return decodeURIComponent(t); } catch { return t; }
 };
+/** "asian&&&&" -> "asian" */
+export const cleanTag = (t: string) => t.replace(JUNK, "").trim();
 
-/** Tags -> the text after "#__" (sorted so order never counts as a change). */
-export const encodeTags = (tags: string[]) => [...new Set(tags)].sort().map(enc).join("__");
-export const decodeTags = (s: string) => s ? s.split("__").filter(Boolean).map(dec) : [];
+export const encodeTags = (tags: string[]) => [...new Set(tags)].sort().map(encodeURIComponent).join(",");
+export const decodeTags = (s: string) => [...new Set(s.split(",").map(t => cleanTag(dec(t))).filter(Boolean))];
 
 /** The link without our tags, and the tags (null when there are none). foreign = some other # we leave alone. */
-export function splitSrc(src: string): { base: string; tags: string | null; foreign: boolean; } {
-    const i = src.indexOf(MARK);
-    if (i !== -1) return { base: src.slice(0, i), tags: src.slice(i + MARK.length), foreign: false };
-    return { base: src, tags: null, foreign: src.includes("#") };
+export function splitSrc(src: string): { base: string; tags: string[] | null; foreign: boolean; } {
+    const i = src.indexOf("#");
+    if (i === -1) return { base: src, tags: null, foreign: false };
+    const frag = src.slice(i);
+    const m = frag.match(OURS);
+    if (m) return { base: src.slice(0, i), tags: decodeTags(m[1]), foreign: false };
+    const old = frag.match(LEGACY);
+    if (old) return { base: src.slice(0, i), tags: decodeTags(old[1].split(/[&?=]/)[0].split("__").join(",")), foreign: false };
+    return { base: src, tags: null, foreign: true };
 }
 
+export const withTags = (base: string, tags: string[]) => tags.length ? `${base}#mm=${encodeTags(tags)};` : base;
+
 export const stripTags = (src: string) => {
-    const i = src.indexOf(MARK);
-    return i === -1 ? src : src.slice(0, i);
+    const s = splitSrc(src);
+    return s.foreign ? src : s.base;
 };
 
 /** For comparing: "Funny" and "funny" are the same tag. */
@@ -57,7 +69,7 @@ export function syncOnce(io: SyncIO) {
     for (const [key, g] of Object.entries(favs)) {
         const { base, tags, foreign } = splitSrc(g.src ?? key);
         if (foreign) continue;
-        const remoteTags = decodeTags(tags ?? "");
+        const remoteTags = tags ?? [];
         const r = canon(remoteTags);
         const raw = io.last[key];
         const prev = typeof raw === "string" ? undefined : raw;
@@ -75,9 +87,10 @@ export function syncOnce(io: SyncIO) {
         const l = canon(local);
         if (prev && l === prev.l) continue; // nothing changed on either side
         let nextR = r;
-        if (l !== r) {
-            const enc = encodeTags(local);
-            writes[key] = enc ? base + MARK + enc : base;
+        // also rewrites links still in the old format
+        const want = withTags(base, local);
+        if (l !== r || want !== (g.src ?? key)) {
+            if (want !== (g.src ?? key)) writes[key] = want;
             nextR = l;
         }
         io.last[key] = { r: nextR, l };

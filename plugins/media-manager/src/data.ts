@@ -25,7 +25,8 @@ export interface Account {
     /** don't sync tags through Discord's favorites */
     noSync?: boolean;
     /** favorite key -> tags as of the last sync (see tagSync.ts) */
-    synced?: Record<string, { r: string; l: string; } | string>;
+    synced?: unknown;
+    synced2?: Record<string, { r: string; l: string; } | string>;
 }
 
 /* ---------- change notifications (for screens) ---------- */
@@ -164,6 +165,22 @@ export function addTag(raw: string, folder = "", keywords: string[] = []) {
     setLines(lines);
     return name;
 }
+
+/** Renames a tag on every favorite and drops the old name from the list (fixing broken names). */
+export function replaceTag(from: string, to: string, folder = "") {
+    const a = account();
+    const target = tagNames().find(n => n.toLowerCase() === to.toLowerCase()) ?? (addTag(to, folder) || to);
+    for (const [url, list] of Object.entries(a.tags)) {
+        if (list.includes(from)) a.tags[url] = [...new Set(list.map(t => t === from ? target : t))];
+    }
+    setLines(a.rules.split("\n").filter(l => {
+        const t = l.trim();
+        if (!t || t.startsWith("#") || headerOf(t)) return true;
+        return (t.includes(":") ? t.slice(0, t.indexOf(":")) : t).trim() !== from;
+    }));
+}
+
+export const allTags = () => rules().tags;
 
 export function setFolderHidden(folder: string, hidden: boolean) {
     setLines(account().rules.split("\n").map(l => headerOf(l)?.name === folder ? `[${folder}]${hidden ? " (hidden)" : ""}` : l));
