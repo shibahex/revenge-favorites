@@ -30,3 +30,18 @@ pnpm build   # -> dist/favorite-manager/{index.js,manifest.json}
 ```
 
 `dist/` is published to the `gh-pages` branch.
+
+# Account Switcher
+
+Switch between Discord accounts on the phone, like the desktop account switcher.
+
+```
+https://shibahex.github.io/revenge-favorites/account-switcher/
+```
+
+- Accounts you log into are remembered automatically (name, avatar, login token).
+- Switch from the plugin's settings (tap an account) or type `/switch` (optionally `/switch name`).
+- **+ Add account** shows the login screen without logging the current account out on Discord's
+  servers, so its saved login keeps working.
+- Saved logins are stored only on the phone, in the plugin's storage. A login token is full access
+  to an account: only install plugins you trust next to it.

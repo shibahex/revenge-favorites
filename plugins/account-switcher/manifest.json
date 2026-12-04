@@ -1,0 +1,7 @@
+{
+    "name": "Account Switcher",
+    "description": "Switch between your Discord accounts like on desktop: accounts you log into are remembered, tap one (or type /switch) to change. Adding an account doesn't log the current one out on Discord's servers.",
+    "authors": [{ "name": "shibahex" }],
+    "main": "src/index.ts",
+    "vendetta": { "icon": "ic_profile_24px" }
+}
