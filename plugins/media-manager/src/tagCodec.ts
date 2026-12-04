@@ -27,6 +27,12 @@ export const stripTags = (src: string) => {
     return i === -1 ? src : src.slice(0, i);
 };
 
+/** For comparing: "Funny" and "funny" are the same tag. */
+const canon = (tags: string[]) => encodeTags(tags.map(t => t.toLowerCase()));
+
+/** What a favorite looked like after the last sync: r = in Discord, l = here. */
+export interface Synced { r: string; l: string; }
+
 export interface SyncIO {
     favs(): Record<string, { src?: string; }>;
     /** tags to share for this favorite (hidden folders' tags left out) */
@@ -35,14 +41,14 @@ export interface SyncIO {
     applyRemote(key: string, tags: string[]): void;
     /** key -> new src */
     write(changes: Record<string, string>): void;
-    /** key -> encoded tags as of the last sync */
-    last: Record<string, string>;
+    last: Record<string, Synced | string>;
     saveLast(): void;
 }
 
 /**
- * One sync pass. A favorite whose tags in Discord differ from the last sync was changed on the
- * other device, so those win; the first time, both sides are merged. Then local tags get written.
+ * One sync pass. Tags in Discord that changed since the last sync came from the other device and
+ * are taken as-is; tags changed here get written. Taking the other device's tags never writes
+ * anything back, so two devices that name or filter tags a bit differently can't loop.
  */
 export function syncOnce(io: SyncIO) {
     const favs = io.favs();
@@ -51,25 +57,31 @@ export function syncOnce(io: SyncIO) {
     for (const [key, g] of Object.entries(favs)) {
         const { base, tags, foreign } = splitSrc(g.src ?? key);
         if (foreign) continue;
-        const remote = tags ?? "";
-        const prev = io.last[key];
-        if (prev !== undefined && remote !== prev) {
-            io.applyRemote(key, decodeTags(remote));
-            io.last[key] = remote;
+        const remoteTags = decodeTags(tags ?? "");
+        const r = canon(remoteTags);
+        const raw = io.last[key];
+        const prev = typeof raw === "string" ? undefined : raw;
+        if (prev && r !== prev.r) {
+            io.applyRemote(key, remoteTags);
+            io.last[key] = { r, l: canon(io.localTags(key)) };
             dirty = true;
             continue;
         }
-        let local = encodeTags(io.localTags(key));
-        if (prev === undefined && remote && remote !== local) {
-            const merged = [...io.localTags(key), ...decodeTags(remote)];
-            io.applyRemote(key, merged);
-            local = encodeTags(merged);
+        let local = io.localTags(key);
+        if (!prev && remoteTags.length && canon(local) !== r) {
+            io.applyRemote(key, [...local, ...remoteTags]);
+            local = io.localTags(key);
         }
-        if (local !== remote) writes[key] = local ? base + MARK + local : base;
-        if (io.last[key] !== local) {
-            io.last[key] = local;
-            dirty = true;
+        const l = canon(local);
+        if (prev && l === prev.l) continue; // nothing changed on either side
+        let nextR = r;
+        if (l !== r) {
+            const enc = encodeTags(local);
+            writes[key] = enc ? base + MARK + enc : base;
+            nextR = l;
         }
+        io.last[key] = { r: nextR, l };
+        dirty = true;
     }
     for (const k of Object.keys(io.last)) if (!(k in favs)) {
         delete io.last[k];

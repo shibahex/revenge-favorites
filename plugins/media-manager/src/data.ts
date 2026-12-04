@@ -25,7 +25,7 @@ export interface Account {
     /** don't sync tags through Discord's favorites */
     noSync?: boolean;
     /** favorite key -> tags as of the last sync (see tagSync.ts) */
-    synced?: Record<string, string>;
+    synced?: Record<string, { r: string; l: string; } | string>;
 }
 
 /* ---------- change notifications (for screens) ---------- */

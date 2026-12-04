@@ -90,7 +90,7 @@ export default function Settings() {
                 />
                 <FormRow
                     label="Sync now"
-                    onPress={() => { const n = syncNow(); showToast(a.noSync ? "Tag sync is off" : n ? `Updated tags on ${n} favorites` : "Tags are in sync"); }}
+                    onPress={() => { const n = syncNow(true); showToast(a.noSync ? "Tag sync is off" : n ? `Updated tags on ${n} favorites` : "Tags are in sync"); }}
                 />
             </FormSection>
 

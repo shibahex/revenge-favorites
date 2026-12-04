@@ -19,6 +19,8 @@ const SHEET_KEY = "MessageLongPressActionSheet";
 const SECTION_KEY = "media-manager-rows";
 const MAX_DEPTH = 15;
 
+let RowMod: any;
+
 const isNode = (v: unknown): v is Any => typeof v === "object" && v !== null;
 
 function nameOf(el: Any): string | undefined {
@@ -75,7 +77,7 @@ function insertSection(result: unknown, makeRows: () => any[]): boolean {
     if (findEl(result, el => el.key === SECTION_KEY)) return true;
     const group = findEl(result, isRowGroup);
     if (!group) return false;
-    const Row = (findByProps("ActionSheetRow") as Any)?.ActionSheetRow;
+    const Row = RowMod ??= (findByProps("ActionSheetRow") as Any)?.ActionSheetRow ?? null;
     const Group = Row?.Group ?? group.type;
     const rows = makeRows();
     if (!rows.length) return true;
@@ -171,12 +173,18 @@ export function patchMessageSheets(rowsFor: (message: Any) => any[]): () => void
     const byPath = () => {
         try { return bunnyMetro?.findByFilePath?.(SHEET_PATH, false); } catch { return undefined; }
     };
+    // looking a module up by path walks every module, so only retry a few times, spaced out
     if (!patchModule(byPath())) {
-        let tries = 0;
-        const timer = setInterval(() => {
-            if (disposed || patchModule(byPath()) || ++tries > 120) clearInterval(timer);
-        }, 1000);
-        unpatches.push(() => clearInterval(timer));
+        // the sheet module may only load on the first long-press; keep a slow check going for 10 min
+        const delays = [3000, 10000, 30000, ...Array(10).fill(60000)];
+        let timer: ReturnType<typeof setTimeout>;
+        const retry = () => {
+            const d = delays.shift();
+            if (disposed || d === undefined) return;
+            timer = setTimeout(() => { if (!patchModule(byPath())) retry(); }, d);
+        };
+        retry();
+        unpatches.push(() => clearTimeout(timer));
     }
 
     // 2) Sheets opened through openLazy (iOS, older builds)
@@ -184,6 +192,7 @@ export function patchMessageSheets(rowsFor: (message: Any) => any[]): () => void
     if (typeof lazy?.openLazy === "function") {
         unpatches.push(before("openLazy", lazy, ([sheet, key]: any[]) => {
             if (typeof key !== "string" || !key.endsWith(SHEET_KEY) || !sheet?.then) return;
+            patchModule(byPath());
             sheet.then((mod: Any) => patchModule(mod)).catch(() => { });
         }));
     }

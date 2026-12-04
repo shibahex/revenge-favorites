@@ -23,8 +23,9 @@ function findMessage(args: any[]): Any | undefined {
     }
 }
 
+let RowComp: any;
 function row(label: string, onPress: () => void, key: string) {
-    const Row = (findByProps("ActionSheetRow") as Any)?.ActionSheetRow ?? (Forms as Any).FormRow;
+    const Row = RowComp ??= (findByProps("ActionSheetRow") as Any)?.ActionSheetRow ?? (Forms as Any).FormRow;
     return React.createElement(Row, { key, label, onPress });
 }
 
