@@ -5,6 +5,7 @@ import { storage } from "@vendetta/plugin";
 
 import { currentUserId, discordFavs, FavRecord, updateFavs } from "./discord";
 import { favLink, findKey, Media } from "./media";
+import { findParts, isPacked, pack, Part, unpack } from "./pack";
 
 type Any = Record<string, any>;
 
@@ -287,6 +288,9 @@ const expand = (u: string) => {
     return u;
 };
 
+/** Export as compact clipboard parts (usually just one). */
+export const exportParts = () => pack(exportData());
+
 export function exportData() {
     const a = account();
     const byTag: Record<string, string[]> = {};
@@ -300,8 +304,23 @@ export function exportData() {
     });
 }
 
-/** Merges an export into this account. Returns a summary, or throws if it isn't an export. */
-export function importData(text: string) {
+/** Parts of a split export collected so far (cleared once complete). */
+let pending: Part[] = [];
+
+/**
+ * Merges an export into this account. For split exports, call once per part: returns
+ * { waiting } until every part has arrived. Throws if it isn't an export.
+ */
+export function importData(text: string): { newTags: number; tagged: number; priv: number; waiting?: string; } {
+    if (isPacked(text)) {
+        const got = findParts(text);
+        if (pending.length && got.length && got[0].n !== pending[0].n) pending = [];
+        for (const p of got) if (!pending.some(x => x.i === p.i)) pending.push(p);
+        const n = pending[0]?.n ?? 0;
+        if (pending.length < n) return { newTags: 0, tagged: 0, priv: 0, waiting: `Got part ${pending.map(p => p.i).sort().join(", ")} of ${n}. Copy the next part on the PC and import again.` };
+        text = unpack(pending);
+        pending = [];
+    }
     const data = JSON.parse(text.trim());
     if (data?.type !== EXPORT_TYPE) throw new Error("That isn't a Media Manager export");
     const a = account();

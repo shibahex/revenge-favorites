@@ -2,6 +2,8 @@
 
 import { logger } from "@vendetta";
 import { findByProps, findByStoreName } from "@vendetta/metro";
+import { React, ReactNative as RN } from "@vendetta/metro/common";
+import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
 
 type Any = Record<string, any>;
@@ -50,35 +52,78 @@ export function sendToCurrentChannel(content: string) {
 
 /* ---------- navigation / sheets ---------- */
 
-/**
- * Opens a full-screen page rendered by `render`, through Revenge's custom page route.
- * Pass `navigation` (from NavigationNative.useNavigation) when called from a settings screen.
- */
-export function openPage(title: string, render: () => any, navigation?: Any) {
-    const params = { title, render };
-    const attempts: [string, () => void][] = [];
-    if (navigation?.push) attempts.push(["screen push", () => navigation.push("BUNNY_CUSTOM_PAGE", params)]);
-    const root = (() => {
-        try { return findByProps("getRootNavigationRef")?.getRootNavigationRef?.(); } catch { return null; }
-    })();
-    if (root?.navigate) {
-        attempts.push(["root BUNNY_CUSTOM_PAGE", () => root.navigate("BUNNY_CUSTOM_PAGE", params)]);
-        attempts.push(["root VendettaCustomPage", () => root.navigate("VendettaCustomPage", params)]);
-    }
-    const errors: string[] = [];
-    for (const [name, go] of attempts) {
-        try {
-            go();
-            return;
-        } catch (e: any) {
-            errors.push(`${name}: ${e?.message ?? e}`);
-        }
-    }
-    logger.error("[Media Manager] couldn't open page", errors);
-    showToast(`Couldn't open ${title}${errors.length ? ` (${errors[0]})` : " (no navigation found)"}`);
+/* ---------- full-screen screens ---------- */
+
+/** Screens we opened as popups, newest last, so goBack() closes the right one. */
+const openScreens: { close(): void; }[] = [];
+
+function ScreenFrame({ title, render, onClose }: { title: string; render: () => any; onClose(): void; }) {
+    const insets = findByProps("useSafeAreaInsets")?.useSafeAreaInsets?.() ?? { top: 0, bottom: 0 };
+    const h = React.createElement;
+    return h(RN.View, { style: { flex: 1, backgroundColor: semanticColors.BACKGROUND_PRIMARY ?? "#313338", paddingTop: insets.top, paddingBottom: insets.bottom } },
+        h(RN.View, { style: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 10 } },
+            h(RN.Text, { style: { flex: 1, fontSize: 18, fontWeight: "700", color: semanticColors.HEADER_PRIMARY ?? "#fff" } }, title),
+            h(RN.Pressable, { onPress: onClose, hitSlop: 12, style: { paddingHorizontal: 10, paddingVertical: 4 } },
+                h(RN.Text, { style: { fontSize: 20, color: semanticColors.INTERACTIVE_NORMAL ?? "#ccc" } }, "✕"))),
+        h(RN.View, { style: { flex: 1 } }, h(render)));
 }
 
+/**
+ * Opens a full-screen screen rendered by `render`.
+ * From a settings page (pass its `navigation`) it's pushed as a page; anywhere else (chat,
+ * long-press menu, /manager) it opens as a full-screen popup over the chat.
+ */
+export function openPage(title: string, render: () => any, navigation?: Any) {
+    const errors: string[] = [];
+    if (navigation?.push) {
+        try {
+            navigation.push("BUNNY_CUSTOM_PAGE", { title, render });
+            openScreens.push({ close: () => navigation.goBack?.() });
+            return;
+        } catch (e: any) { errors.push(`page: ${e?.message ?? e}`); }
+    }
+
+    const modals = findByProps("pushModal", "popModal") as Any;
+    if (typeof modals?.pushModal === "function") {
+        try {
+            const key = `media-manager-${Date.now()}`;
+            const close = () => {
+                const i = openScreens.findIndex(s => s === entry);
+                if (i !== -1) openScreens.splice(i, 1);
+                modals.popModal(key);
+            };
+            const entry = { close };
+            const Screen = () => React.createElement(ScreenFrame, { title, render, onClose: close });
+            modals.pushModal({ key, modal: { key, modal: Screen, animation: "slide-up", shouldPersistUnderModals: false, closable: true } });
+            openScreens.push(entry);
+            return;
+        } catch (e: any) { errors.push(`popup: ${e?.message ?? e}`); }
+    }
+
+    // last resort: a tall bottom sheet
+    const sheets = findByProps("openLazy", "hideActionSheet") as Any;
+    if (typeof sheets?.openLazy === "function") {
+        try {
+            const key = "MediaManagerScreen";
+            const Sheet = () => React.createElement(RN.View, { style: { height: RN.Dimensions.get("window").height * 0.88 } },
+                React.createElement(ScreenFrame, { title, render, onClose: () => sheets.hideActionSheet(key) }));
+            sheets.openLazy(Promise.resolve({ default: Sheet }), key, {});
+            openScreens.push({ close: () => sheets.hideActionSheet(key) });
+            return;
+        } catch (e: any) { errors.push(`sheet: ${e?.message ?? e}`); }
+    }
+
+    logger.error("[Media Manager] couldn't open screen", errors);
+    showToast(`Couldn't open ${title}${errors.length ? ` (${errors[0]})` : ""}`);
+}
+
+/** Closes the screen opened last. */
 export function goBack() {
+    const top = openScreens.pop();
+    if (top) {
+        try { top.close(); } catch { }
+        return;
+    }
     try {
         findByProps("getRootNavigationRef")?.getRootNavigationRef?.()?.goBack?.();
     } catch { }
@@ -109,7 +154,7 @@ export function showOptions(title: string, options: SheetOption[]) {
 /** Lets you pick a file with Android's file picker and returns its text, or null if cancelled. */
 export async function pickTextFile(): Promise<string | null> {
     const picker = findByProps("getDocumentAsync") as Any;
-    if (typeof picker?.getDocumentAsync !== "function") throw new Error("File picking isn't available on this Discord version, use the clipboard instead");
+    if (typeof picker?.getDocumentAsync !== "function") return pickFromFolder();
     const res = await picker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: false });
     if (!res || res.canceled || res.type === "cancel") return null;
     const uri: string | undefined = res.assets?.[0]?.uri ?? res.uri;
@@ -117,6 +162,25 @@ export async function pickTextFile(): Promise<string | null> {
     const fs = findByProps("readAsStringAsync") as Any;
     if (typeof fs?.readAsStringAsync === "function") return fs.readAsStringAsync(uri);
     return (await fetch(uri)).text();
+}
+
+/**
+ * No file picker: ask for a folder through Android's storage access instead, then read the
+ * newest Media Manager export in it.
+ */
+async function pickFromFolder(): Promise<string | null> {
+    const saf = (findByProps("StorageAccessFramework") as Any)?.StorageAccessFramework;
+    const fs = findByProps("readAsStringAsync") as Any;
+    if (typeof saf?.requestDirectoryPermissionsAsync !== "function" || typeof fs?.readAsStringAsync !== "function")
+        throw new Error("This Discord version can't open files. Use Import from clipboard (the export is small now)");
+    const perm = await saf.requestDirectoryPermissionsAsync();
+    if (!perm?.granted) return null;
+    const files: string[] = await saf.readDirectoryAsync(perm.directoryUri);
+    const exports = files.filter(f => /media-manager-export[^/]*\.(json|txt)$/i.test(decodeURIComponent(f)));
+    if (!exports.length) throw new Error("No media-manager-export file in that folder");
+    // newest first by name ("(1)", "(2)" copies sort after the original)
+    exports.sort((a, b) => decodeURIComponent(b).localeCompare(decodeURIComponent(a)));
+    return fs.readAsStringAsync(exports[0]);
 }
 
 /* ---------- saving to the phone ---------- */

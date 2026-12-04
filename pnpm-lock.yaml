@@ -11,6 +11,9 @@ importers:
       '@swc/helpers':
         specifier: ^0.4.14
         version: 0.4.37
+      fflate:
+        specifier: 0.8.2
+        version: 0.8.2
     devDependencies:
       '@rollup/plugin-commonjs':
         specifier: ^24.0.0
@@ -710,6 +713,9 @@ packages:
     peerDependenciesMeta:
       picomatch:
         optional: true
+
+  fflate@0.8.2:
+    resolution: {integrity: sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A==}
 
   finalhandler@1.1.2:
     resolution: {integrity: sha512-aAWcW57uxVNrQZqFXjITpW3sIUQmHGG3qSb9mUah9MgMC4NeWhNOlNjXEYq3HjRAvL6arUviZGGJsBg6z0zsWA==}
@@ -1861,6 +1867,8 @@ snapshots:
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
       picomatch: 4.0.7
+
+  fflate@0.8.2: {}
 
   finalhandler@1.1.2(supports-color@8.1.1):
     dependencies:

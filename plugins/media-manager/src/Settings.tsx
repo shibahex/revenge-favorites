@@ -3,8 +3,8 @@ import { showConfirmationAlert, showInputAlert } from "@vendetta/ui/alerts";
 import { Forms } from "@vendetta/ui/components";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { account, allFavorites, changed, exportData, getFolders, importData, onDataChange } from "./data";
-import { currentUser, openPage, pickTextFile } from "./discord";
+import { account, allFavorites, changed, exportParts, getFolders, importData, onDataChange } from "./data";
+import { currentUser, openPage, pickTextFile, showOptions } from "./discord";
 import { Manager } from "./pages/Manager";
 
 const { FormSection, FormRow, FormSwitchRow, FormText } = Forms as any;
@@ -12,6 +12,7 @@ const { FormSection, FormRow, FormSwitchRow, FormText } = Forms as any;
 function runImport(text: string) {
     try {
         const r = importData(text);
+        if (r.waiting) return void showToast(r.waiting);
         showToast(`Imported: ${r.tagged} tag${r.tagged === 1 ? "" : "s"} on favorites, ${r.newTags} new tag names, ${r.priv} local`);
     } catch (e: any) {
         showToast(e?.message ?? "Import failed");
@@ -64,7 +65,18 @@ export default function Settings() {
                 <FormRow
                     label="Copy export for PC"
                     subLabel="Copies this phone's tags, folders and local favorites. Import it in Vesktop's Media Manager."
-                    onPress={() => { clipboard.setString(exportData()); showToast("Copied export"); }}
+                    onPress={() => {
+                        const parts = exportParts();
+                        if (parts.length === 1) {
+                            clipboard.setString(parts[0]);
+                            showToast(`Copied export (${Math.ceil(parts[0].length / 1024)} KB)`);
+                            return;
+                        }
+                        showOptions(`Export is in ${parts.length} parts`, parts.map((p, i) => ({
+                            label: `Copy part ${i + 1} of ${parts.length}`,
+                            onPress: () => { clipboard.setString(p); showToast(`Copied part ${i + 1}. Import it in Vesktop, then copy the next.`); }
+                        })));
+                    }}
                 />
             </FormSection>
 
