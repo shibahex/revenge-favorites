@@ -31,13 +31,13 @@ export default function Settings() {
                 <FormText style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
                     {allFavorites().length} favorites · {tagNames} tags · {a.private.length} local (only on this phone). Each account has its own tags.
                 </FormText>
-                <FormRow label="Open favorites manager" onPress={() => openPage("Favorites", () => <Manager />)} />
+                <FormRow label="Open Media Manager" onPress={() => openPage("Media Manager", () => <Manager />)} />
             </FormSection>
 
             <FormSection title="Move tags between PC and phone">
                 <FormRow
                     label="Import from clipboard"
-                    subLabel="Copy the export from Vesktop (Favorites manager → Export for phone), then tap here. Adds to what's here, never removes."
+                    subLabel="Copy the export from Vesktop (Media Manager → Export for phone), then tap here. Adds to what's here, never removes."
                     onPress={async () => {
                         const text = await clipboard.getString();
                         if (text?.trim()) runImport(text);
@@ -50,7 +50,7 @@ export default function Settings() {
                 />
                 <FormRow
                     label="Copy export for PC"
-                    subLabel="Copies this phone's tags, folders and local favorites. Import it in Vesktop's Favorites manager."
+                    subLabel="Copies this phone's tags, folders and local favorites. Import it in Vesktop's Media Manager."
                     onPress={() => { clipboard.setString(exportData()); showToast("Copied export"); }}
                 />
             </FormSection>

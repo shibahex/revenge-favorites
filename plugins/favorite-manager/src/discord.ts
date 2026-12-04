@@ -74,7 +74,7 @@ export interface SheetOption { label: string; onPress(): void; isDestructive?: b
 export function showOptions(title: string, options: SheetOption[]) {
     const sheets = findByProps("showSimpleActionSheet") as Any;
     if (typeof sheets?.showSimpleActionSheet === "function") {
-        sheets.showSimpleActionSheet({ key: "FavoriteManagerOptions", header: { title, onClose: hideActionSheet }, options });
+        sheets.showSimpleActionSheet({ key: "MediaManagerOptions", header: { title, onClose: hideActionSheet }, options });
         return;
     }
     throw new Error("Action sheets weren't found");
@@ -91,6 +91,6 @@ export async function saveToPhone(url: string, video: boolean) {
     for (const name of ["MediaManager", "DCDMediaManager", "RTNMediaManager"]) {
         if (typeof native[name]?.downloadMediaAsset === "function") return native[name].downloadMediaAsset(url, type);
     }
-    logger.warn("[Favorite Manager] no media save API found");
+    logger.warn("[Media Manager] no media save API found");
     throw new Error("Saving isn't supported on this Discord version");
 }

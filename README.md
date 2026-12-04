@@ -1,7 +1,7 @@
 # revenge-favorites
 
-Favorite Manager for [Revenge](https://github.com/revenge-mod/revenge-bundle) (Discord Android), the
-phone half of the Vesktop/Vencord FavoriteManager plugin.
+Media Manager for [Revenge](https://github.com/revenge-mod/revenge-bundle) (Discord Android), the
+phone half of the Vesktop/Vencord MediaManager plugin.
 
 ## Install
 
@@ -15,12 +15,12 @@ https://shibahex.github.io/revenge-favorites/favorite-manager/
 
 - Long-press a message with pictures/videos/GIFs:
   **★ Favorite**, **★ Favorite with tag…**, **📱 Local favorite** (stored only on the phone),
-  **Edit tags…**, **Remove from favorites**, **Save to phone**, **Favorites manager**.
-- Favorites manager: grid of all favorites with folder/tag chips and search. Tap to send to the
+  **Edit tags…**, **Remove from favorites**, **Save to phone**, **Media Manager**.
+- Media Manager: grid of all favorites with folder/tag chips and search. Tap to send to the
   open chat, hold for tags / local / save / remove. Hidden folders stay hidden until you tap 🔒.
 - Tags, folders and local favorites are per Discord account and stay on the phone.
   Move them to/from the PC with **Copy export for PC** / **Import from clipboard** in the plugin
-  settings (Vesktop: Favorites manager → Export for phone / Import).
+  settings (Vesktop: Media Manager → Export for phone / Import).
 
 ## Build
 

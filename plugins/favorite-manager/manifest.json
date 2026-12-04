@@ -1,6 +1,6 @@
 {
-    "name": "Favorite Manager",
-    "description": "Favorite pictures, videos and GIFs from the long-press menu, tag them into folders, keep local favorites stored only on the phone, hide folders, save to your phone, and browse everything in a favorites manager. Tags move to/from the Vesktop FavoriteManager plugin by export/import.",
+    "name": "Media Manager",
+    "description": "Favorite pictures, videos and GIFs from the long-press menu, tag them into folders, keep local favorites stored only on the phone, hide folders, save to your phone, and browse everything in the Media Manager. Tags move to/from the Vesktop MediaManager plugin by export/import.",
     "authors": [{ "name": "shibahex" }],
     "main": "src/index.ts",
     "vendetta": { "icon": "ic_star_filled" }

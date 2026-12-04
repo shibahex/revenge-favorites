@@ -71,14 +71,14 @@ function rowsFor(message: Any) {
             save(media).then(() => showToast("Saved to phone"), e => showToast(String(e?.message ?? e)));
         }, "fm-save"));
     }
-    rows.push(row("Favorites manager", () => { hideActionSheet(); openPage("Favorites", () => React.createElement(Manager)); }, "fm-open"));
+    rows.push(row("Media Manager", () => { hideActionSheet(); openPage("Media Manager", () => React.createElement(Manager)); }, "fm-open"));
     return rows;
 }
 
 export function patchMessageSheet() {
     const lazy = findByProps("openLazy", "hideActionSheet") as Any;
     if (typeof lazy?.openLazy !== "function") {
-        logger.warn("[Favorite Manager] action sheet module not found");
+        logger.warn("[Media Manager] action sheet module not found");
         return;
     }
     unpatches.push(before("openLazy", lazy, ([component, key, ...args]: any[]) => {
@@ -100,12 +100,12 @@ export function patchMessageSheet() {
                         if (group && !group.props.children.some((c: any) => c?.key === "fm-open")) group.props.children.unshift(...extra);
                     }
                 } catch (e) {
-                    logger.error("[Favorite Manager] couldn't add menu rows", e);
+                    logger.error("[Media Manager] couldn't add menu rows", e);
                 }
                 return rendered;
             });
             unpatches.push(unpatch);
-        }).catch(e => logger.error("[Favorite Manager] action sheet failed", e));
+        }).catch(e => logger.error("[Media Manager] action sheet failed", e));
     }));
 }
 

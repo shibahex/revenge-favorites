@@ -8,7 +8,7 @@ export default {
         try {
             patchMessageSheet();
         } catch (e) {
-            logger.error("[Favorite Manager] failed to start", e);
+            logger.error("[Media Manager] failed to start", e);
         }
     },
     onUnload() {

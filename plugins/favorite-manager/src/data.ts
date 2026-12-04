@@ -303,7 +303,7 @@ export function exportData() {
 /** Merges an export into this account. Returns a summary, or throws if it isn't an export. */
 export function importData(text: string) {
     const data = JSON.parse(text.trim());
-    if (data?.type !== EXPORT_TYPE) throw new Error("That isn't a Favorite Manager export");
+    if (data?.type !== EXPORT_TYPE) throw new Error("That isn't a Media Manager export");
     const a = account();
 
     // folders + tags: take the list as-is if we have none, otherwise add what's missing
