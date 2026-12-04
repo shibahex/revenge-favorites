@@ -24,13 +24,35 @@ function findMessage(args: any[]): Any | undefined {
 }
 
 let RowComp: any;
-function row(label: string, onPress: () => void, key: string) {
-    const Row = RowComp ??= (findByProps("ActionSheetRow") as Any)?.ActionSheetRow ?? (Forms as Any).FormRow;
-    return React.createElement(Row, { key, label, onPress });
+
+/*
+ * Opening a screen while the long-press menu is still closing gets it closed along with the menu,
+ * so screens open only once the menu is really gone (its rows unmount), or after a safety timeout.
+ */
+let pending: (() => void) | null = null;
+let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+function runPending() {
+    clearTimeout(pendingTimer);
+    const fn = pending;
+    pending = null;
+    if (fn) setTimeout(fn, 250);
+}
+const later = (fn: () => void) => {
+    pending = fn;
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(runPending, 1500);
+};
+
+/** Our rows, wrapped so we notice when the menu closes. */
+function WatchedRow(props: Any) {
+    React.useEffect(() => () => { if (pending) runPending(); }, []);
+    return React.createElement(RowComp, props);
 }
 
-/** Open a screen once the long-press sheet has finished closing. */
-const later = (fn: () => void) => setTimeout(fn, 350);
+function row(label: string, onPress: () => void, key: string) {
+    RowComp ??= (findByProps("ActionSheetRow") as Any)?.ActionSheetRow ?? (Forms as Any).FormRow;
+    return React.createElement(WatchedRow, { key, label, onPress });
+}
 
 const describe = (m: Media[]) => {
     const kinds = new Set(m.map(x => x.gif ? "GIF" : x.video ? "video" : "picture"));

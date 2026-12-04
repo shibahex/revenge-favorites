@@ -1,24 +1,35 @@
 import { logger } from "@vendetta";
 import { registerCommand } from "@vendetta/commands";
 import { findByProps } from "@vendetta/metro";
+import { showConfirmationAlert } from "@vendetta/ui/alerts";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { accounts, currentId, start, stop, switchTo } from "./accounts";
+import { accounts, addAccount, currentId, start, stop, switchTo } from "./accounts";
+import { patchYouButton } from "./youButton";
 import Settings from "./Settings";
 
 let unregister: (() => void) | null = null;
+let unpatchYou: (() => void) | null = null;
 
 function pickAccount() {
     const others = accounts().filter(a => a.id !== currentId());
-    if (!others.length) {
-        showToast("No other saved accounts. Add one in Account Switcher's settings.");
-        return;
-    }
     const sheets = findByProps("showSimpleActionSheet") as any;
     sheets?.showSimpleActionSheet?.({
         key: "AccountSwitcher",
-        header: { title: "Switch account" },
-        options: others.map(a => ({ label: `${a.globalName || a.username} (@${a.username})`, onPress: () => switchTo(a.id) }))
+        header: { title: others.length ? "Switch account" : "No other saved accounts" },
+        options: [
+            ...others.map(a => ({ label: `${a.globalName || a.username} (@${a.username})`, onPress: () => switchTo(a.id) })),
+            {
+                label: "+ Add account",
+                onPress: () => setTimeout(() => showConfirmationAlert({
+                    title: "Add account",
+                    content: "You'll go to the login screen. This account stays saved, so you can switch back.",
+                    confirmText: "Continue",
+                    cancelText: "Cancel",
+                    onConfirm: addAccount
+                }), 300)
+            }
+        ]
     });
 }
 
@@ -26,6 +37,7 @@ export default {
     onLoad() {
         try {
             start();
+            try { unpatchYou = patchYouButton(pickAccount); } catch (e) { logger.error("[Account Switcher] You-tab button failed", e); }
             unregister = registerCommand({
                 name: "switch",
                 displayName: "switch",
@@ -56,6 +68,8 @@ export default {
     },
     onUnload() {
         stop();
+        unpatchYou?.();
+        unpatchYou = null;
         unregister?.();
         unregister = null;
     },

@@ -43,7 +43,7 @@ https://shibahex.github.io/revenge-favorites/account-switcher/
 ```
 
 - Accounts you log into are remembered automatically (name, avatar, login token).
-- Switch from the plugin's settings (tap an account) or type `/switch` (optionally `/switch name`).
+- Switch with the **Switch Account** button under Edit Profile on the You tab, from the plugin's settings (tap an account), or type `/switch` (optionally `/switch name`).
 - **+ Add account** shows the login screen without logging the current account out on Discord's
   servers, so its saved login keeps working.
 - Saved logins are stored only on the phone, in the plugin's storage. A login token is full access
