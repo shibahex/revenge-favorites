@@ -8,7 +8,7 @@ phone half of the Vesktop/Vencord MediaManager plugin.
 Revenge → Settings → Plugins → **+** → paste:
 
 ```
-https://shibahex.github.io/revenge-favorites/favorite-manager/
+https://shibahex.github.io/revenge-favorites/media-manager/
 ```
 
 ## What it does
@@ -26,7 +26,7 @@ https://shibahex.github.io/revenge-favorites/favorite-manager/
 
 ```
 pnpm install
-pnpm build   # -> dist/favorite-manager/{index.js,manifest.json}
+pnpm build   # -> dist/media-manager/{index.js,manifest.json}
 ```
 
 `dist/` is published to the `gh-pages` branch.
