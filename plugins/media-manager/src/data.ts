@@ -2,7 +2,9 @@
 // storage on the phone. Nothing here is uploaded anywhere.
 
 import { storage } from "@vendetta/plugin";
+import { showToast } from "@vendetta/ui/toasts";
 
+import { channelFavOf, favoritesChannel, getChannelFavs, isChannelFav, removeFromChannel, saveLink, setChannelTags } from "./channel";
 import { currentUserId, discordFavs, FavRecord, updateFavs } from "./discord";
 import { favLink, findKey, Media } from "./media";
 import { stripTags } from "./tagCodec";
@@ -22,6 +24,10 @@ export interface Account {
     noSave?: boolean;
     /** also save to the phone whenever you favorite something */
     autoSave?: boolean;
+    /** favorites channel id */
+    channel?: string;
+    /** "channel": new favorites always go to the favorites channel */
+    saveTo?: "discord" | "channel";
 }
 
 /* ---------- change notifications (for screens) ---------- */
@@ -187,15 +193,19 @@ export function setFolderHidden(folder: string, hidden: boolean) {
 
 /** Tags you picked, or keyword matches on the link when you haven't picked any. */
 export function tagsOf(url: string): string[] {
-    const own = account().tags[url];
     const valid = rules().tags;
+    // favorites-channel ones: the tags live in their message
+    const chan = channelFavOf(url);
+    if (chan) return chan.tags.map(t => valid.find(v => v.name.toLowerCase() === t.toLowerCase())?.name ?? t);
+    const own = account().tags[url];
     if (own) return own.filter(t => valid.some(v => v.name === t));
     const hay = decodeURIComponent(url).toLowerCase().replace(/[^a-z0-9]+/g, " ");
     return valid.filter(t => t.keywords.some(k => ` ${hay} `.includes(` ${k} `))).map(t => t.name);
 }
 
 export function setTags(url: string, tags: string[]) {
-    account().tags[url] = [...new Set(tags)];
+    if (isChannelFav(url)) setChannelTags(url, [...new Set(tags)]);
+    else account().tags[url] = [...new Set(tags)];
     changed();
 }
 
@@ -203,14 +213,16 @@ export function toggleTag(urls: string[], tag: string) {
     const all = urls.every(u => tagsOf(u).includes(tag));
     for (const u of urls) {
         const cur = tagsOf(u);
-        account().tags[u] = all ? cur.filter(t => t !== tag) : [...new Set([...cur, tag])];
+        const next = all ? cur.filter(t => t !== tag) : [...new Set([...cur, tag])];
+        if (isChannelFav(u)) setChannelTags(u, next);
+        else account().tags[u] = next;
     }
     changed();
 }
 
 /* ---------- favorites: Discord's + private ---------- */
 
-export interface Fav { url: string; src: string; width: number; height: number; video: boolean; order: number; private?: boolean; }
+export interface Fav { url: string; src: string; width: number; height: number; video: boolean; order: number; private?: boolean; channel?: boolean; }
 
 export const isPrivate = (url: string) => account().private.some(p => p.url === url);
 
@@ -230,7 +242,10 @@ export function allFavorites(): Fav[] {
         .sort((a, b) => b.order - a.order);
     const mine = [...priv].sort((a, b) => b.added - a.added)
         .map(p => ({ url: p.url, src: p.src, width: p.width, height: p.height, video: p.video, order: 1e15 + p.added, private: true }));
-    return [...mine, ...discord];
+    const chan = getChannelFavs().filter(c => !privUrls.has(c.url))
+        .map(c => ({ url: c.url, src: c.src, width: c.width, height: c.height, video: c.video, order: 1e14 + c.added, channel: true }));
+    const chanUrls = new Set(chan.map(c => c.url));
+    return [...mine, ...chan, ...discord.filter(d => !chanUrls.has(d.url))];
 }
 
 /** Favorites you can see right now (hidden folders' ones left out while locked). */
@@ -243,11 +258,20 @@ export function visibleFavorites(): Fav[] {
 
 /** The key `m` is favorited under (Discord or private), or null. */
 export function favKeyOf(m: Media) {
-    return findKey(m, discordFavs(), isPrivate);
+    return findKey(m, discordFavs(), u => isPrivate(u) || isChannelFav(u));
 }
+
+/** Set by the sync: Discord's favorites are full, so new favorites go to the channel. */
+let fullHint = () => false;
+export const setFullHint = (fn: () => boolean) => { fullHint = fn; };
+export const savesToChannel = () => !!favoritesChannel() && (account().saveTo === "channel" || fullHint());
 
 export function addFavorite(m: Media, privately = false) {
     if (favKeyOf(m)) return;
+    if (!privately && savesToChannel()) {
+        saveLink(favLink(m.url), []).catch(e => showToast(`Couldn't save to the favorites channel: ${e?.message ?? e}`));
+        return;
+    }
     if (privately) {
         account().private = [...account().private, { url: m.url, src: m.src, width: m.width, height: m.height, video: !!m.video, added: Date.now() }];
         changed();
@@ -262,12 +286,23 @@ export function addFavorite(m: Media, privately = false) {
 }
 
 export function removeFavorite(url: string) {
+    if (isChannelFav(url)) {
+        removeFromChannel([url]);
+        return;
+    }
     if (isPrivate(url)) {
         account().private = account().private.filter(p => p.url !== url);
         changed();
         return;
     }
     updateFavs(t => { delete t.gifs?.[url]; });
+}
+
+/** Puts a Discord favorite into the favorites channel (with its tags), then removes it from Discord's. */
+export async function moveToChannel(fav: Fav) {
+    const tags = tagsOf(fav.url).filter(t => !hiddenTagNames().has(t));
+    await saveLink(fav.url, tags);
+    updateFavs(t => { delete t.gifs?.[fav.url]; });
 }
 
 export function makePrivate(url: string) {

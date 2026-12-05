@@ -4,13 +4,14 @@ import { showToast } from "@vendetta/ui/toasts";
 
 import { goBack, onFavsChange, refreshFavs, saveToPhone, sendToCurrentChannel, showOptions } from "../discord";
 import {
-    account, Fav, getFolders, hasHidden, isLocked, isUnlocked, makePrivate, makePublic, onDataChange,
+    account, Fav, getFolders, hasHidden, isLocked, isUnlocked, makePrivate, makePublic, moveToChannel, onDataChange,
     removeFavorite, setUnlocked, tagsOf, visibleFavorites
 } from "../data";
+import { favoritesChannel, onChannelChange, refreshIfStale } from "../channel";
 import { tileUrl } from "../media";
 import { openTagPicker } from "./TagPicker";
 
-const ALL = "\0all", UNTAGGED = "\0untagged", PRIVATE = "\0private";
+const ALL = "\0all", UNTAGGED = "\0untagged", PRIVATE = "\0private", CHANNEL = "\0channel";
 const COLUMNS = 3;
 const GAP = 4;
 
@@ -40,6 +41,7 @@ const styles = stylesheet.createThemedStyleSheet({
     chipText: { color: semanticColors.TEXT_NORMAL, fontSize: 13, fontWeight: "600" },
     chipCount: { color: semanticColors.TEXT_MUTED, fontSize: 11, marginLeft: 5 },
     tile: { margin: GAP / 2, borderRadius: 8, overflow: "hidden", backgroundColor: semanticColors.BACKGROUND_SECONDARY },
+    chanBadge: { backgroundColor: "rgba(35,165,90,0.9)" },
     badge: {
         position: "absolute",
         top: 4,
@@ -76,8 +78,10 @@ function useRefresh() {
         const bump = () => setTick(t => t + 1);
         const a = onDataChange(bump);
         const b = onFavsChange(bump);
+        const c = onChannelChange(bump);
         refreshFavs(true); // pick up favorites added on the PC
-        return () => { a(); b(); };
+        refreshIfStale();
+        return () => { a(); b(); c(); };
     }, []);
 }
 
@@ -102,6 +106,7 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
                 : <RN.View style={styles.noPreview}><RN.Text style={styles.noPreviewText}>{failed ? "Unavailable" : fav.video ? "Video" : "No preview"}</RN.Text></RN.View>}
             {fav.video && <RN.Text style={styles.videoMark}>▶</RN.Text>}
             {fav.private && <RN.View style={styles.badge}><RN.Text style={styles.badgeText}>LOCAL</RN.Text></RN.View>}
+            {fav.channel && <RN.View style={[styles.badge, styles.chanBadge]}><RN.Text style={styles.badgeText}>CHANNEL</RN.Text></RN.View>}
             {!!tagLine && <RN.View style={styles.tags}><RN.Text style={styles.tagsText} numberOfLines={1}>{tagLine}</RN.Text></RN.View>}
         </RN.Pressable>
     );
@@ -109,8 +114,20 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
 
 function tileMenu(fav: Fav) {
     const priv = fav.private;
+    if (fav.channel) return showOptions(tagsOf(fav.url).join(", ") || "Favorite", [
+        { label: "Tags…", onPress: () => openTagPicker([fav]) },
+        ...(account().noSave ? [] : [{
+            label: "Save to phone",
+            onPress: () => saveToPhone(fav.src, fav.video).then(() => showToast("Saved"), e => showToast(String(e?.message ?? e)))
+        }]),
+        { label: "Remove from favorites channel", isDestructive: true, onPress: () => { removeFavorite(fav.url); showToast("Removed from your favorites channel"); } }
+    ]);
     showOptions(tagsOf(fav.url).join(", ") || "Favorite", [
         { label: "Tags…", onPress: () => openTagPicker([fav]) },
+        ...(favoritesChannel() && !priv ? [{
+            label: "Move to favorites channel (frees Discord space)",
+            onPress: () => moveToChannel(fav).then(() => showToast("Moved to your favorites channel"), e => showToast(String(e?.message ?? e)))
+        }] : []),
         {
             label: priv ? "Move to Discord favorites (synced)" : "Make local (this phone only)",
             onPress: () => { priv ? makePublic(fav.url) : makePrivate(fav.url); showToast(priv ? "Moved to Discord favorites" : "Moved to local favorites"); }
@@ -137,11 +154,12 @@ export function Manager() {
     const favs = visibleFavorites();
     const folders = getFolders();
     const counts = new Map<string, number>();
-    let untagged = 0, privCount = 0;
+    let untagged = 0, privCount = 0, chanCount = 0;
     for (const f of favs) {
         const t = tagsOf(f.url);
         if (!t.length) untagged++;
         if (f.private) privCount++;
+        if (f.channel) chanCount++;
         for (const x of t) counts.set(x, (counts.get(x) ?? 0) + 1);
     }
 
@@ -151,7 +169,8 @@ export function Manager() {
         const t = tagsOf(f.url);
         if (filter === UNTAGGED && t.length) return false;
         if (filter === PRIVATE && !f.private) return false;
-        if (filter !== ALL && filter !== UNTAGGED && filter !== PRIVATE && !t.includes(filter)) return false;
+        if (filter === CHANNEL && !f.channel) return false;
+        if (filter !== ALL && filter !== UNTAGGED && filter !== PRIVATE && filter !== CHANNEL && !t.includes(filter)) return false;
         if (folderTags && filter === ALL && !t.some(x => folderTags.has(x))) return false;
         if (q && !(t.join(" ") + " " + decodeURIComponent(f.url)).toLowerCase().includes(q)) return false;
         return true;
@@ -197,6 +216,7 @@ export function Manager() {
                 <Chip label="All" count={favs.length} on={filter === ALL} onPress={() => setFilter(ALL)} />
                 <Chip label="Untagged" count={untagged} on={filter === UNTAGGED} onPress={() => setFilter(UNTAGGED)} />
                 {privCount > 0 && <Chip label="Local" count={privCount} on={filter === PRIVATE} onPress={() => setFilter(PRIVATE)} />}
+                {chanCount > 0 && <Chip label="Channel" count={chanCount} on={filter === CHANNEL} onPress={() => setFilter(CHANNEL)} />}
                 {visibleTags.map(t => (
                     <Chip key={t.name} label={t.name} count={counts.get(t.name) ?? 0} on={filter === t.name} onPress={() => setFilter(filter === t.name ? ALL : t.name)} />
                 ))}

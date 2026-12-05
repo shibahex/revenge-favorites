@@ -1,14 +1,19 @@
 import { logger } from "@vendetta";
 import { registerCommand } from "@vendetta/commands";
 import { React, ReactNative as RN } from "@vendetta/metro/common";
+import { showToast } from "@vendetta/ui/toasts";
 
+import { favoritesChannel, setFavoritesChannel, startChannel, stopChannel } from "./channel";
+import { setFullHint } from "./data";
 import { openPage, refreshFavs } from "./discord";
+import { discordFull, startPhoneSync, stopPhoneSync, syncNow } from "./phoneSync";
 import { Manager } from "./pages/Manager";
 
 import { patchMessageSheet, unpatchAll } from "./sheet";
 import Settings from "./Settings";
 
 let unregister: (() => void) | null = null;
+let unregisterChannel: (() => void) | null = null;
 let offAppState: (() => void) | null = null;
 
 export default {
@@ -19,8 +24,34 @@ export default {
             const sub = RN.AppState?.addEventListener?.("change", (state: string) => { if (state === "active") refreshFavs(); });
             offAppState = () => sub?.remove?.();
             setTimeout(() => refreshFavs(), 4000);
+            // favorites channel + sync with the PC
+            setFullHint(discordFull);
+            startChannel();
+            startPhoneSync();
         } catch (e) {
             logger.error("[Media Manager] failed to start", e);
+        }
+        try {
+            unregisterChannel = registerCommand({
+                name: "favchannel",
+                displayName: "favchannel",
+                description: "Use this channel as your Media Manager favorites channel (or stop using it)",
+                displayDescription: "Use this channel as your Media Manager favorites channel (or stop using it)",
+                options: [],
+                applicationId: "-1",
+                inputType: 1,
+                type: 1,
+                execute(_args: any[], ctx: any) {
+                    const id = ctx?.channel?.id;
+                    if (!id) return;
+                    const off = favoritesChannel() === id;
+                    setFavoritesChannel(off ? "" : id);
+                    if (!off) syncNow();
+                    showToast(off ? "Stopped using this channel for favorites" : "Favorites channel set. Syncing with the PC through it.");
+                }
+            } as any);
+        } catch (e) {
+            logger.error("[Media Manager] /favchannel command failed", e);
         }
         try {
             unregister = registerCommand({
@@ -43,6 +74,10 @@ export default {
     },
     onUnload() {
         unpatchAll();
+        stopChannel();
+        stopPhoneSync();
+        unregisterChannel?.();
+        unregisterChannel = null;
         offAppState?.();
         offAppState = null;
         unregister?.();

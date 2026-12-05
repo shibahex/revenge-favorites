@@ -1,13 +1,17 @@
 import { clipboard, NavigationNative, React, ReactNative as RN } from "@vendetta/metro/common";
 import { showConfirmationAlert, showInputAlert } from "@vendetta/ui/alerts";
 import { Forms } from "@vendetta/ui/components";
+import { findByStoreName } from "@vendetta/metro";
 import { showToast } from "@vendetta/ui/toasts";
 
 import { account, allFavorites, changed, exportParts, getFolders, importData, onDataChange } from "./data";
 import { currentUser, openPage, pickTextFile, showOptions } from "./discord";
+import { favoritesChannel, getChannelFavs, reloadChannel } from "./channel";
 import { Manager } from "./pages/Manager";
+import { discordFull, syncNow } from "./phoneSync";
 
 const { FormSection, FormRow, FormSwitchRow, FormText } = Forms as any;
+const ChannelStore = findByStoreName("ChannelStore") as any;
 
 function runImport(text: string) {
     try {
@@ -78,6 +82,24 @@ export default function Settings() {
                         })));
                     }}
                 />
+            </FormSection>
+
+            <FormSection title="Favorites channel + sync">
+                <FormText style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+                    {favoritesChannel()
+                        ? `Using #${ChannelStore?.getChannel?.(favoritesChannel())?.name ?? favoritesChannel()} (${getChannelFavs().length} favorites there). Tags and folders sync with the PC through it.${discordFull() ? " Discord's favorites are full, so new favorites go there." : ""}`
+                        : "Not set. Open the channel in your server (the same one the PC uses) and type /favchannel there."}
+                </FormText>
+                {!!favoritesChannel() && <>
+                    <FormSwitchRow
+                        label="Always save new favorites to the channel"
+                        subLabel="Off: Discord favorites, and the channel once those are full."
+                        value={a.saveTo === "channel"}
+                        onValueChange={(v: boolean) => { a.saveTo = v ? "channel" : "discord"; changed(); }}
+                    />
+                    <FormRow label="Sync now" onPress={() => { syncNow(); showToast("Syncing…"); }} />
+                    <FormRow label="Reload channel" onPress={() => { reloadChannel(); showToast("Reloading…"); }} />
+                </>}
             </FormSection>
 
             <FormSection title="Saving to phone">
