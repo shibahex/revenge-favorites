@@ -6,7 +6,6 @@ import { showToast } from "@vendetta/ui/toasts";
 import { account, allFavorites, changed, exportParts, getFolders, importData, onDataChange } from "./data";
 import { currentUser, openPage, pickTextFile, showOptions } from "./discord";
 import { Manager } from "./pages/Manager";
-import { syncNow } from "./tagSync";
 
 const { FormSection, FormRow, FormSwitchRow, FormText } = Forms as any;
 
@@ -78,19 +77,6 @@ export default function Settings() {
                             onPress: () => { clipboard.setString(p); showToast(`Copied part ${i + 1}. Import it in Vesktop, then copy the next.`); }
                         })));
                     }}
-                />
-            </FormSection>
-
-            <FormSection title="Tag sync">
-                <FormSwitchRow
-                    label="Sync tags through Discord favorites"
-                    subLabel="Tags go along with your favorites (as #mm=tag1,tag2; at the end of each media link), so the PC and phone stay in sync without exporting. Hidden folders' tags are never added."
-                    value={!a.noSync}
-                    onValueChange={(v: boolean) => { a.noSync = !v; changed(); }}
-                />
-                <FormRow
-                    label="Sync now"
-                    onPress={() => { const n = syncNow(true); showToast(a.noSync ? "Tag sync is off" : n ? `Updated tags on ${n} favorites` : "Tags are in sync"); }}
                 />
             </FormSection>
 

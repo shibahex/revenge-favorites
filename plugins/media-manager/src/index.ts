@@ -7,7 +7,6 @@ import { Manager } from "./pages/Manager";
 
 import { patchMessageSheet, unpatchAll } from "./sheet";
 import Settings from "./Settings";
-import { startSync, stopSync } from "./tagSync";
 
 let unregister: (() => void) | null = null;
 let offAppState: (() => void) | null = null;
@@ -16,7 +15,6 @@ export default {
     onLoad() {
         try {
             patchMessageSheet();
-            startSync();
             // coming back to Discord (e.g. after favoriting on the PC): get the latest favorites
             const sub = RN.AppState?.addEventListener?.("change", (state: string) => { if (state === "active") refreshFavs(); });
             offAppState = () => sub?.remove?.();
@@ -47,7 +45,6 @@ export default {
         unpatchAll();
         offAppState?.();
         offAppState = null;
-        stopSync();
         unregister?.();
         unregister = null;
     },
