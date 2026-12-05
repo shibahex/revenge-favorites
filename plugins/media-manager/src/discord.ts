@@ -36,6 +36,24 @@ export function updateFavs(fn: (proto: Any) => void) {
     return actions.updateAsync("favoriteGifs", fn, 0);
 }
 
+/*
+ * Discord only re-downloads your favorites when something asks for them (like opening the GIF
+ * picker), so ones added on another device don't show up by themselves. This asks for the latest
+ * (at most every 20s).
+ */
+let lastRefresh = 0;
+let refreshing: Promise<void> = Promise.resolve();
+export function refreshFavs(force = false): Promise<void> {
+    if (!force && Date.now() - lastRefresh < 20_000) return refreshing;
+    lastRefresh = Date.now();
+    const actions = frecencyActions();
+    refreshing = Promise.resolve()
+        .then(() => actions?.loadIfNecessary?.(true))
+        .catch(e => logger.warn("[Media Manager] couldn't refresh favorites", e))
+        .then(() => { });
+    return refreshing;
+}
+
 export function onFavsChange(fn: () => void) {
     UserSettingsProtoStore?.addChangeListener?.(fn);
     return () => UserSettingsProtoStore?.removeChangeListener?.(fn);

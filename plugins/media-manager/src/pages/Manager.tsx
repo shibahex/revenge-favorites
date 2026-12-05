@@ -2,7 +2,7 @@ import { React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
 import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { goBack, onFavsChange, saveToPhone, sendToCurrentChannel, showOptions } from "../discord";
+import { goBack, onFavsChange, refreshFavs, saveToPhone, sendToCurrentChannel, showOptions } from "../discord";
 import {
     account, Fav, getFolders, hasHidden, isLocked, isUnlocked, makePrivate, makePublic, onDataChange,
     removeFavorite, setUnlocked, tagsOf, visibleFavorites
@@ -76,6 +76,7 @@ function useRefresh() {
         const bump = () => setTick(t => t + 1);
         const a = onDataChange(bump);
         const b = onFavsChange(bump);
+        refreshFavs(true); // pick up favorites added on the PC
         return () => { a(); b(); };
     }, []);
 }

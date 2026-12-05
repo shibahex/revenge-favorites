@@ -3,7 +3,7 @@
 import { logger } from "@vendetta";
 
 import { account, addTag, allTags, changed, dataVersion, hiddenTagNames, onDataChange, replaceTag, tagNames, tagsOf } from "./data";
-import { currentUserId, discordFavs, onFavsChange, updateFavs } from "./discord";
+import { currentUserId, discordFavs, onFavsChange, refreshFavs, updateFavs } from "./discord";
 import { cleanTag, Synced, syncOnce } from "./tagCodec";
 
 /** skip passes when neither favorites nor tags changed */
@@ -60,7 +60,8 @@ export function syncNow(force = false) {
 
 const schedule = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => syncNow(), 5000);
+    // write on top of the latest favorites, never an old copy
+    timer = setTimeout(() => refreshFavs().then(() => syncNow()), 5000);
 };
 
 /** Tags the older sync format broke (like "asian&&&&") go back to their real name. */
