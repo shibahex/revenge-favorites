@@ -3,9 +3,7 @@
 
 import { storage } from "@vendetta/plugin";
 
-import { showToast } from "@vendetta/ui/toasts";
-
-import { currentUserId, discordFavs, FavRecord, refreshFavs, updateFavs } from "./discord";
+import { currentUserId, discordFavs, FavRecord, updateFavs } from "./discord";
 import { favLink, findKey, Media } from "./media";
 import { stripTags } from "./tagCodec";
 import { findParts, isPacked, pack, Part, unpack } from "./pack";
@@ -261,15 +259,6 @@ export function addFavorite(m: Media, privately = false) {
         const max = Math.max(0, ...Object.values<Any>(t.gifs).map(g => g.order ?? 0));
         t.gifs[key] = { format: m.video ? 2 : 1, src: m.src, width: m.width, height: m.height, order: max + 1 };
     });
-    // Discord caps how big favorites can get and silently drops new ones past that: check what it
-    // kept, and keep anything it dropped as a local favorite instead
-    setTimeout(async () => {
-        await refreshFavs(true);
-        if (discordFavs()[key] || isPrivate(key)) return;
-        account().private = [...account().private, { url: key, src: m.src, width: m.width, height: m.height, video: !!m.video, added: Date.now() }];
-        changed();
-        showToast("Discord's favorites are full, so this was saved as a local favorite (this phone only)");
-    }, 8000);
 }
 
 export function removeFavorite(url: string) {

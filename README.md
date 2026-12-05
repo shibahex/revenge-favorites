@@ -20,8 +20,6 @@ https://shibahex.github.io/revenge-favorites/media-manager/
 - Media Manager: grid of all favorites with folder/tag chips and search. Tap to send to the
   open chat, hold for tags / local / save / remove.
 - Tags stay on each device; move them between PC and phone with export/import.
-- Discord caps how many favorites it keeps. When it drops a new one, it is saved as a local
-  favorite (this phone only) instead.
 - Folders and local favorites are per Discord account and stay on the phone.
   Move them to/from the PC with **Copy export for PC** / **Import from clipboard** in the plugin
   settings (Vesktop: Media Manager → Export for phone / Import).

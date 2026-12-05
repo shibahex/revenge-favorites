@@ -48,7 +48,8 @@ export function refreshFavs(force = false): Promise<void> {
     lastRefresh = Date.now();
     const actions = frecencyActions();
     refreshing = Promise.resolve()
-        .then(() => actions?.loadIfNecessary?.(true))
+        // not forced: a forced reload can replace favorites added a moment ago with an old copy
+        .then(() => actions?.loadIfNecessary?.())
         .catch(e => logger.warn("[Media Manager] couldn't refresh favorites", e))
         .then(() => { });
     return refreshing;
