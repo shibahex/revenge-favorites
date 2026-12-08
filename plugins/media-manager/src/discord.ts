@@ -2,7 +2,7 @@
 
 import { logger } from "@vendetta";
 import { findByProps, findByStoreName } from "@vendetta/metro";
-import { React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
+import { FluxDispatcher, React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
 import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
 
@@ -62,11 +62,70 @@ export function onFavsChange(fn: () => void) {
 
 /* ---------- sending ---------- */
 
-export function sendToCurrentChannel(content: string) {
+/** Throws right away when there's no chat to send to, so the caller can say so before closing anything. */
+export function currentChannelId(): string {
     const channelId = SelectedChannelStore?.getChannelId?.();
     if (!channelId) throw new Error("Open a chat first");
-    const actions = findByProps("sendMessage", "receiveMessage") as Any;
-    return actions.sendMessage(channelId, { content, tts: false, invalidEmojis: [], validNonShortcutEmojis: [] });
+    return channelId;
+}
+
+function messageActions(): Any | undefined {
+    for (const props of [["sendMessage", "receiveMessage"], ["sendMessage", "editMessage"], ["sendMessage", "sendBotMessage"]]) {
+        const m = findByProps(...props) as Any;
+        if (typeof m?.sendMessage === "function") return m;
+    }
+}
+
+/** Resolves true once a message with this content shows up in the channel (Discord's own send adds it right away). */
+function waitForMessage(channelId: string, content: string, ms: number): { seen: Promise<boolean>; stop(): void; } {
+    let done: (v: boolean) => void = () => { };
+    const seen = new Promise<boolean>(r => { done = r; });
+    const onCreate = (e: Any) => {
+        const m = e?.message;
+        if (m?.channel_id === channelId && m?.content === content && m?.author?.id === currentUserId()) finish(true);
+    };
+    const timer = setTimeout(() => finish(false), ms);
+    function finish(v: boolean) {
+        clearTimeout(timer);
+        try { FluxDispatcher.unsubscribe("MESSAGE_CREATE", onCreate); } catch { }
+        done(v);
+    }
+    FluxDispatcher.subscribe("MESSAGE_CREATE", onCreate);
+    return { seen, stop: () => finish(false) };
+}
+
+/** Posts straight to Discord's API, the same way the favorites channel does. */
+async function sendViaApi(channelId: string, content: string) {
+    const token = (findByProps("getToken") as Any)?.getToken?.();
+    if (!token) throw new Error("not logged in");
+    const res = await fetch(`https://discord.com/api/v9/channels/${channelId}/messages`, {
+        method: "POST",
+        headers: { Authorization: token, "Content-Type": "application/json" },
+        body: JSON.stringify({ content, tts: false })
+    });
+    if (!res.ok) throw new Error(`Couldn't send (Discord said ${res.status})`);
+}
+
+/**
+ * Sends `content` to the open chat. Uses Discord's own send (shows up instantly); if that's missing,
+ * fails, or quietly does nothing, posts it through the API instead.
+ */
+export async function sendToCurrentChannel(content: string, channelId = currentChannelId()) {
+    const actions = messageActions();
+    if (actions) {
+        const watch = waitForMessage(channelId, content, 2500);
+        try {
+            const sent = actions.sendMessage(channelId, { content, tts: false, invalidEmojis: [], validNonShortcutEmojis: [] });
+            // a send that resolves/rejects later is fine; a sync throw or rejection means fall back
+            Promise.resolve(sent).catch(e => { logger.warn("[Media Manager] sendMessage rejected", e); watch.stop(); });
+            if (await watch.seen) return;
+        } catch (e) {
+            logger.warn("[Media Manager] sendMessage failed", e);
+            watch.stop();
+        }
+        logger.warn("[Media Manager] Discord's send didn't go through, using the API");
+    }
+    await sendViaApi(channelId, content);
 }
 
 /* ---------- navigation / sheets ---------- */

@@ -2,7 +2,7 @@ import { React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
 import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { goBack, onFavsChange, refreshFavs, saveToPhone, sendToCurrentChannel, showOptions } from "../discord";
+import { currentChannelId, goBack, onFavsChange, refreshFavs, saveToPhone, sendToCurrentChannel, showOptions } from "../discord";
 import {
     account, Fav, getFolders, hasHidden, isLocked, isUnlocked, makePrivate, makePublic, moveToChannel, onDataChange,
     removeFavorite, setUnlocked, tagsOf, visibleFavorites
@@ -177,12 +177,15 @@ export function Manager() {
     });
 
     const send = React.useCallback((f: Fav) => {
+        let channelId: string;
         try {
-            sendToCurrentChannel(f.url);
-            goBack();
+            channelId = currentChannelId();
         } catch (e: any) {
             showToast(String(e?.message ?? e));
+            return;
         }
+        goBack();
+        sendToCurrentChannel(f.url, channelId).catch((e: any) => showToast(String(e?.message ?? e)));
     }, []);
 
     const visibleTags = folder != null ? folders.find(f => f.name === folder)?.tags ?? [] : folders.flatMap(f => f.tags);
