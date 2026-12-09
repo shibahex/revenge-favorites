@@ -94,16 +94,54 @@ function waitForMessage(channelId: string, content: string, ms: number): { seen:
     return { seen, stop: () => finish(false) };
 }
 
-/** Posts straight to Discord's API, the same way the favorites channel does. */
-async function sendViaApi(channelId: string, content: string) {
+/* ---------- Discord's API ---------- */
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+function httpClient(): Any | undefined {
+    const m = (findByProps("getAPIBaseURL", "get") ?? findByProps("HTTP")?.HTTP) as Any;
+    return typeof m?.get === "function" && typeof m?.post === "function" ? m : undefined;
+}
+
+/**
+ * Calls Discord's API through Discord's own request client, so requests carry the same headers
+ * (super properties, locale, etc.) as the app's own. Plain fetch with the token looks like a
+ * selfbot to Discord's spam checks, so it's only the last resort.
+ */
+export async function discordApi(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, query?: Record<string, string>): Promise<any> {
+    const http = httpClient();
+    if (http) {
+        const fn = http[method === "DELETE" ? "del" : method.toLowerCase()];
+        try {
+            const res = await fn.call(http, { url: path, body, query, oldFormErrors: true });
+            return res?.body ?? null;
+        } catch (e: any) {
+            const status = e?.status ?? e?.statusCode;
+            throw new Error(status ? `Discord said ${status}` : String(e?.message ?? e));
+        }
+    }
+    logger.warn("[Media Manager] Discord's request client wasn't found, using fetch");
     const token = (findByProps("getToken") as Any)?.getToken?.();
     if (!token) throw new Error("not logged in");
-    const res = await fetch(`https://discord.com/api/v9/channels/${channelId}/messages`, {
-        method: "POST",
-        headers: { Authorization: token, "Content-Type": "application/json" },
-        body: JSON.stringify({ content, tts: false })
-    });
-    if (!res.ok) throw new Error(`Couldn't send (Discord said ${res.status})`);
+    const qs = query ? "?" + Object.entries(query).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&") : "";
+    for (let tries = 0; ; tries++) {
+        const res = await fetch(`https://discord.com/api/v9${path}${qs}`, {
+            method,
+            headers: { Authorization: token, ...(body ? { "Content-Type": "application/json" } : {}) },
+            body: body ? JSON.stringify(body) : undefined
+        });
+        if (res.status === 429 && tries < 2) {
+            const wait = Number((await res.json().catch(() => ({})))?.retry_after ?? 5);
+            await sleep(Math.min(30, wait) * 1000 + 500);
+            continue;
+        }
+        if (!res.ok) throw new Error(`Discord said ${res.status}`);
+        return res.status === 204 ? null : res.json();
+    }
+}
+
+async function sendViaApi(channelId: string, content: string) {
+    await discordApi("POST", `/channels/${channelId}/messages`, { content, tts: false });
 }
 
 /**

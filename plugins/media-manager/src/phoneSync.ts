@@ -3,7 +3,7 @@
 
 import { logger } from "@vendetta";
 
-import { favoritesChannel, newestSync, onSyncMessage, postSyncFile, readSyncFile, SyncMessage } from "./channel";
+import { channelReady, favoritesChannel, isOwnSync, newestSync, onSyncMessage, postSyncFile, readSyncFile, SyncMessage } from "./channel";
 import { account, addFolder, addTag, changed, hiddenTagNames, onDataChange, parseRules, setFolderHidden, tagNames, tagsOf } from "./data";
 import { currentUserId, discordFavs } from "./discord";
 import { findParts, isPacked, pack, unpack } from "./pack";
@@ -13,6 +13,9 @@ let running = false;
 let again = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastWritten = "";
+let lastWriteAt = 0;
+/** at most one new sync file every few minutes: posting + deleting files quickly looks like spam */
+const MIN_WRITE_GAP = 3 * 60_000;
 let cached: { id: string; file: SyncFile; } | null = null;
 const offs: (() => void)[] = [];
 
@@ -35,6 +38,8 @@ async function run() {
     if (running) return void (again = true);
     running = true;
     try {
+        // never sync before the channel has been read: it would post a new file over the existing one
+        if (!await channelReady() || favoritesChannel() !== ch) return;
         const newest = newestSync();
         // never write over a file we couldn't read
         const remote = newest ? await readFile(newest) : null;
@@ -63,7 +68,14 @@ async function run() {
                 for (const t of other.tags) addTag(t.name, t.folder, t.keywords);
             }
         }, remote, snap, !!remote?.full);
+        if (file && Date.now() - lastWriteAt < MIN_WRITE_GAP) {
+            // too soon: try again once the gap is over (nothing is saved until then)
+            again = false;
+            schedule(MIN_WRITE_GAP - (Date.now() - lastWriteAt) + 1000);
+            return;
+        }
         if (file) {
+            lastWriteAt = Date.now();
             lastWritten = await postSyncFile(pack(JSON.stringify(file)).join("\n"), SYNC_FILE, "Media Manager sync (tags + folders). A newer one replaces this; don't edit it.");
             if (lastWritten) cached = { id: lastWritten, file };
         }
@@ -81,16 +93,16 @@ async function run() {
     }
 }
 
-function schedule(ms = 15_000) {
+function schedule(ms = 60_000) {
     clearTimeout(timer);
     timer = setTimeout(run, ms);
 }
 
-export const syncNow = () => schedule(0);
+export const syncNow = () => schedule(5000);
 
 export function startPhoneSync() {
     offs.push(
-        onSyncMessage(newest => { if (newest && newest.id !== lastWritten) schedule(2000); }),
+        onSyncMessage(newest => { if (newest && newest.id !== lastWritten && !isOwnSync(newest.id)) schedule(5000); }),
         onDataChange(() => schedule())
     );
 }

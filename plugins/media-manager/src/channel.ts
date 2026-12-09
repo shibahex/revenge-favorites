@@ -3,11 +3,10 @@
 // It also carries the sync file that keeps tags/folders in sync with the PC (see phoneSync.ts).
 
 import { logger } from "@vendetta";
-import { findByProps } from "@vendetta/metro";
 import { FluxDispatcher } from "@vendetta/metro/common";
 import { storage } from "@vendetta/plugin";
 
-import { currentUserId } from "./discord";
+import { currentUserId, discordApi } from "./discord";
 
 type Any = Record<string, any>;
 
@@ -24,7 +23,6 @@ export interface ChannelFav {
 }
 export interface SyncMessage { id: string; url: string; }
 
-const API = "https://discord.com/api/v9";
 const CDN = /^https?:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\//;
 const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
 const SYNC_NAME = /^media-manager-sync.*\.txt$/i;
@@ -49,22 +47,9 @@ export function setFavoritesChannel(id: string) {
 
 /* ---------- requests ---------- */
 
-async function api(method: string, path: string, body?: unknown) {
-    const token = (findByProps("getToken") as Any)?.getToken?.();
-    if (!token) throw new Error("not logged in");
-    const res = await fetch(API + path, {
-        method,
-        headers: { Authorization: token, ...(body ? { "Content-Type": "application/json" } : {}) },
-        body: body ? JSON.stringify(body) : undefined
-    });
-    if (res.status === 429) {
-        const wait = Number((await res.json().catch(() => ({})))?.retry_after ?? 2);
-        await sleep(Math.min(10, wait) * 1000);
-        return api(method, path, body);
-    }
-    if (!res.ok) throw new Error(`Discord said ${res.status}`);
-    return res.status === 204 ? null : res.json();
-}
+/** Through Discord's own request client (see discordApi), never plain fetch with the token. */
+const api = (method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, query?: Record<string, string>) =>
+    discordApi(method, path, body, query);
 
 /* ---------- state ---------- */
 
@@ -135,17 +120,32 @@ function favsIn(m: Any): ChannelFav[] {
     return out;
 }
 
-/** Reads the whole channel (fresh links; they expire after about a day). */
-export async function reloadChannel() {
+const MAX_PAGES = 20;
+
+let loadPromise: Promise<void> | null = null;
+
+/** Reads the whole channel (fresh links; they expire after about a day). One read at a time. */
+export function reloadChannel(): Promise<void> {
+    if (!favoritesChannel()) return Promise.resolve();
+    return loadPromise ??= readChannel().finally(() => { loadPromise = null; });
+}
+
+/** Resolves once the channel has been read at least once (reads it if needed). */
+export async function channelReady() {
+    if (loadPromise) await loadPromise;
+    if (!loadedAt) await reloadChannel();
+    return loadedAt > 0;
+}
+
+async function readChannel() {
     const ch = favoritesChannel();
-    if (!ch || loading) return;
     loading = true;
     try {
         const all: ChannelFav[] = [];
         const found: SyncMessage[] = [];
         let before = "";
-        for (let page = 0; page < 50; page++) {
-            const msgs: Any[] = await api("GET", `/channels/${ch}/messages?limit=100${before ? `&before=${before}` : ""}`) ?? [];
+        for (let page = 0; page < MAX_PAGES; page++) {
+            const msgs: Any[] = await api("GET", `/channels/${ch}/messages`, undefined, { limit: "100", ...(before ? { before } : {}) }) ?? [];
             for (const m of msgs) {
                 all.push(...favsIn(m));
                 const s = syncIn(m);
@@ -153,7 +153,7 @@ export async function reloadChannel() {
             }
             if (msgs.length < 100) break;
             before = msgs[msgs.length - 1].id;
-            await sleep(700);
+            await sleep(1500);
         }
         if (favoritesChannel() !== ch) return;
         loadedAt = Date.now();
@@ -266,6 +266,10 @@ export async function readSyncFile(m: SyncMessage): Promise<string> {
     return res.text();
 }
 
+/** Sync files this device posted, so it doesn't sync again in reaction to its own post. */
+const ownSyncs = new Set<string>();
+export const isOwnSync = (id: string) => ownSyncs.has(id);
+
 /** Posts a new sync file and deletes the older ones. Returns the new message id. */
 export async function postSyncFile(text: string, filename: string, content: string) {
     const ch = favoritesChannel();
@@ -275,11 +279,12 @@ export async function postSyncFile(text: string, filename: string, content: stri
     const put = await fetch(att.upload_url, { method: "PUT", body: text, headers: { "Content-Type": "text/plain" } });
     if (!put.ok) throw new Error(`upload failed (${put.status})`);
     const m = await api("POST", `/channels/${ch}/messages`, { content, attachments: [{ id: "0", filename, uploaded_filename: att.upload_filename }] });
+    if (m?.id) ownSyncs.add(m.id);
     const old = syncs.map(s => s.id);
     onCreate({ message: m });
     for (const id of old) {
+        await sleep(3000);
         try { await api("DELETE", `/channels/${ch}/messages/${id}`); } catch { }
-        await sleep(600);
     }
     setSyncs(syncs.filter(s => !old.includes(s.id)));
     return m?.id as string;
