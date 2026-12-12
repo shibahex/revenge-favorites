@@ -3,7 +3,7 @@ import { registerCommand } from "@vendetta/commands";
 import { React, ReactNative as RN } from "@vendetta/metro/common";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { favoritesChannel, setFavoritesChannel, startChannel, stopChannel } from "./channel";
+import { favoritesChannel, getChannelFavs, reloadChannel, setFavoritesChannel, startChannel, stopChannel } from "./channel";
 import { setFullHint } from "./data";
 import { openPage, refreshFavs } from "./discord";
 import { discordFull, startPhoneSync, stopPhoneSync, syncNow } from "./phoneSync";
@@ -14,6 +14,7 @@ import Settings from "./Settings";
 
 let unregister: (() => void) | null = null;
 let unregisterChannel: (() => void) | null = null;
+let unregisterSync: (() => void) | null = null;
 let offAppState: (() => void) | null = null;
 
 export default {
@@ -54,6 +55,28 @@ export default {
             logger.error("[Media Manager] /favchannel command failed", e);
         }
         try {
+            unregisterSync = registerCommand({
+                name: "favsync",
+                displayName: "favsync",
+                description: "Read your favorites channel again and sync tags + folders with the PC",
+                displayDescription: "Read your favorites channel again and sync tags + folders with the PC",
+                options: [],
+                applicationId: "-1",
+                inputType: 1,
+                type: 1,
+                execute() {
+                    if (!favoritesChannel()) return void showToast("No favorites channel. Type /favchannel in the channel you want.");
+                    showToast("Reading your favorites channel…");
+                    reloadChannel().then(() => {
+                        syncNow();
+                        showToast(`Read ${getChannelFavs().length} channel favorites. Syncing tags…`);
+                    }, e => showToast(`Couldn't read the favorites channel: ${e?.message ?? e}`));
+                }
+            } as any);
+        } catch (e) {
+            logger.error("[Media Manager] /favsync command failed", e);
+        }
+        try {
             unregister = registerCommand({
                 name: "manager",
                 displayName: "manager",
@@ -78,6 +101,8 @@ export default {
         stopPhoneSync();
         unregisterChannel?.();
         unregisterChannel = null;
+        unregisterSync?.();
+        unregisterSync = null;
         offAppState?.();
         offAppState = null;
         unregister?.();

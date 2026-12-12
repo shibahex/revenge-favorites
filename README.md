@@ -17,6 +17,7 @@ https://shibahex.github.io/revenge-favorites/media-manager/
   **★ Favorite**, **★ Favorite with tag…**, **📱 Local favorite** (stored only on the phone),
   **Edit tags…**, **Remove from favorites**, **Save to phone**, **Media Manager**.
 - `/manager` in any chat opens the Media Manager.
+- `/favsync` reads your favorites channel again and syncs tags + folders with the PC.
 - Media Manager: grid of all favorites with folder/tag chips and search. Tap to send to the
   open chat, hold for tags / local / save / remove.
 - Tags stay on each device; move them between PC and phone with export/import.
