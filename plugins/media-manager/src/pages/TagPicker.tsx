@@ -5,7 +5,7 @@ import { showToast } from "@vendetta/ui/toasts";
 
 import { openPage } from "../discord";
 import {
-    account, addFavorite, addFolder, addTag, changed, favKeyOf, getFolders, hiddenTagNames, onDataChange, savesToChannel, tagsOf, toggleTag
+    account, addFavorite, addFolder, addTag, changed, favKeyOf, getFolders, hiddenTagNames, onDataChange, savesToChannel, tagsOf, toggleTag, unlistedTags
 } from "../data";
 import { saveLink } from "../channel";
 import { favLink, Media } from "../media";
@@ -83,11 +83,13 @@ function TagPicker({ media, favorite }: Props) {
     });
 
     const folders = getFolders();
+    // computed once per screen: walking every favorite on each tick would be slow
+    const [unlisted] = React.useState(unlistedTags);
     const has = (tag: string) => keys().every(k => tagsOf(k).includes(tag));
 
     return (
         <RN.ScrollView style={{ flex: 1 }}>
-            {!folders.length && <FormRow label="No tags yet" subLabel="Create one below." />}
+            {!folders.length && !unlisted.length && <FormRow label="No tags yet" subLabel="Create one below." />}
             {folders.map(f => (
                 <FormSection key={f.name || "\0"} title={f.name ? (f.hidden ? "🔒 " : "") + f.name : "Tags"}>
                     {f.tags.map(t => (
@@ -96,6 +98,13 @@ function TagPicker({ media, favorite }: Props) {
                     {f.name && <FormRow label={`+ New tag in ${f.name}`} onPress={() => newTag(f.name)} />}
                 </FormSection>
             ))}
+            {!!unlisted.length && (
+                <FormSection title={folders.length ? "Other tags on your favorites" : "Tags"}>
+                    {unlisted.map(t => (
+                        <FormSwitchRow key={t} label={t} value={has(t)} onValueChange={() => tick(t)} />
+                    ))}
+                </FormSection>
+            )}
             <FormDivider />
             <FormRow label="+ New tag" onPress={() => newTag()} />
             <FormRow label="+ New folder" onPress={newFolder} />

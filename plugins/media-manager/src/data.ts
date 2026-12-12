@@ -7,7 +7,7 @@ import { showToast } from "@vendetta/ui/toasts";
 import { channelFavOf, favoritesChannel, getChannelFavs, isChannelFav, removeFromChannel, saveLink, setChannelTags } from "./channel";
 import { currentUserId, discordFavs, FavRecord, updateFavs } from "./discord";
 import { favLink, findKey, Media } from "./media";
-import { stripTags } from "./tagCodec";
+import { splitSrc, stripTags } from "./tagCodec";
 import { findParts, isPacked, pack, Part, unpack } from "./pack";
 
 type Any = Record<string, any>;
@@ -191,16 +191,49 @@ export function setFolderHidden(folder: string, hidden: boolean) {
 
 /* ---------- tags on media ---------- */
 
-/** Tags you picked, or keyword matches on the link when you haven't picked any. */
+/*
+ * Tags the older tag sync wrote into Discord's favorites themselves ("#mm=a,b;" on the link).
+ * Discord still syncs those, so they're the PC's tags even when the PC hasn't written a sync file.
+ */
+let embeddedFor: object | null = null;
+let embedded = new Map<string, string[]>();
+function embeddedTags(url: string): string[] | undefined {
+    const favs = discordFavs();
+    if (favs !== embeddedFor) {
+        embedded = new Map();
+        for (const [key, g] of Object.entries<FavRecord>(favs)) {
+            const t = g?.src ? splitSrc(g.src).tags : null;
+            if (t?.length) embedded.set(key, t);
+        }
+        embeddedFor = favs;
+    }
+    return embedded.get(url);
+}
+
+/** Tags you picked, the ones written into the favorite on the PC, or keyword matches on the link. */
 export function tagsOf(url: string): string[] {
     const valid = rules().tags;
+    const named = (t: string) => valid.find(v => v.name.toLowerCase() === t.toLowerCase())?.name ?? t;
     // favorites-channel ones: the tags live in their message
     const chan = channelFavOf(url);
-    if (chan) return chan.tags.map(t => valid.find(v => v.name.toLowerCase() === t.toLowerCase())?.name ?? t);
+    if (chan) return chan.tags.map(named);
     const own = account().tags[url];
-    if (own) return own.filter(t => valid.some(v => v.name === t));
+    // keep tags missing from this phone's tag list (e.g. made on the PC) instead of hiding them
+    if (own) return [...new Set(own.map(named))];
+    const fromPc = embeddedTags(url);
+    if (fromPc) return [...new Set(fromPc.map(named))];
     const hay = decodeURIComponent(url).toLowerCase().replace(/[^a-z0-9]+/g, " ");
     return valid.filter(t => t.keywords.some(k => ` ${hay} `.includes(` ${k} `))).map(t => t.name);
+}
+
+/** Tags on your favorites that aren't in the tag list (made on the PC, or the list hasn't synced), most used first. */
+export function unlistedTags(): string[] {
+    const listed = new Set(rules().tags.map(t => t.name.toLowerCase()));
+    const counts = new Map<string, number>();
+    for (const f of allFavorites())
+        for (const t of tagsOf(f.url))
+            if (!listed.has(t.toLowerCase())) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return [...counts.keys()].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || a.localeCompare(b));
 }
 
 export function setTags(url: string, tags: string[]) {
