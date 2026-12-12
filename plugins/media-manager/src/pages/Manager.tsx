@@ -188,7 +188,13 @@ export function Manager() {
         sendToCurrentChannel(f.url, channelId).catch((e: any) => showToast(String(e?.message ?? e)));
     }, []);
 
-    const visibleTags = folder != null ? folders.find(f => f.name === folder)?.tags ?? [] : folders.flatMap(f => f.tags);
+    const listed = folder != null ? folders.find(f => f.name === folder)?.tags ?? [] : folders.flatMap(f => f.tags);
+    // tags on favorites that aren't in this phone's tag list yet (e.g. written into channel posts on the PC)
+    const unlisted = folder != null ? [] : [...counts.keys()]
+        .filter(n => !listed.some(t => t.name.toLowerCase() === n.toLowerCase()))
+        .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))
+        .map(name => ({ name }));
+    const visibleTags = [...listed, ...unlisted];
 
     return (
         <RN.View style={styles.root}>

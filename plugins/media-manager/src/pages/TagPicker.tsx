@@ -4,8 +4,11 @@ import { Forms } from "@vendetta/ui/components";
 import { showToast } from "@vendetta/ui/toasts";
 
 import { openPage } from "../discord";
-import { addFavorite, addFolder, addTag, favKeyOf, getFolders, onDataChange, tagsOf, toggleTag } from "../data";
-import { Media } from "../media";
+import {
+    account, addFavorite, addFolder, addTag, changed, favKeyOf, getFolders, hiddenTagNames, onDataChange, savesToChannel, tagsOf, toggleTag
+} from "../data";
+import { saveLink } from "../channel";
+import { favLink, Media } from "../media";
 
 const { FormSection, FormSwitchRow, FormRow, FormDivider } = Forms as any;
 
@@ -19,12 +22,41 @@ function TagPicker({ media, favorite }: Props) {
     const [, setTick] = React.useState(0);
     React.useEffect(() => onDataChange(() => setTick(t => t + 1)), []);
 
-    // tags are stored under the favorite's key (which may differ from the message link)
-    const keys = () => media.map(m => favKeyOf(m) ?? m.url);
+    /*
+     * Going to the favorites channel: nothing is posted while you tick. Tags collect on the phone and
+     * the favorite is posted once, with all of them, when this screen closes.
+     */
+    const [deferred] = React.useState(() =>
+        favorite === "discord" && savesToChannel() ? media.filter(m => !favKeyOf(m)) : []);
+    const ticked = React.useRef(false);
+    const pendingKey = (m: Media) => `pending:${favLink(m.url)}`;
+    const isDeferred = (m: Media) => deferred.includes(m);
+
+    // tags are stored under the favorite's key, which is known before Discord has saved it
+    const keyOf = (m: Media) => isDeferred(m) ? pendingKey(m) : favKeyOf(m) ?? (favorite === "private" ? m.url : favLink(m.url));
+    const keys = () => media.map(keyOf);
+
+    React.useEffect(() => () => {
+        if (!deferred.length) return;
+        const hidden = hiddenTagNames();
+        const a = account();
+        const posts = deferred.map(m => {
+            const tags = (a.tags[pendingKey(m)] ?? []).filter((t: string) => !hidden.has(t));
+            delete a.tags[pendingKey(m)];
+            return ticked.current && !favKeyOf(m) ? saveLink(favLink(m.url), tags) : null;
+        }).filter(Boolean);
+        changed();
+        if (!posts.length) return;
+        Promise.all(posts).then(
+            () => showToast(posts.length > 1 ? `Saved ${posts.length} to your favorites channel` : "Saved to your favorites channel"),
+            e => showToast(`Couldn't save to the favorites channel: ${e?.message ?? e}`)
+        );
+    }, []);
 
     const tick = (tag: string) => {
+        ticked.current = true;
         if (favorite) {
-            const fresh = media.filter(m => !favKeyOf(m));
+            const fresh = media.filter(m => !isDeferred(m) && !favKeyOf(m));
             fresh.forEach(m => addFavorite(m, favorite === "private"));
             if (fresh.length) showToast(favorite === "private" ? "Saved as a local favorite" : "Favorited");
         }
