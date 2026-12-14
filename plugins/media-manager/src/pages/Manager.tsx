@@ -9,6 +9,10 @@ import {
 } from "../data";
 import { favoritesChannel, onChannelChange, refreshIfStale } from "../channel";
 import { tileUrl } from "../media";
+
+/** GIFs (files, Tenor, Giphy) get the ▶ too: the grid only shows them still. */
+const GIF = /\.gif(?:[?#]|$)|^https:\/\/(?:media\d?\.)?tenor\.com\/|^https:\/\/tenor\.com\/view\/|giphy\.com\//i;
+const playable = (f: Fav) => f.video || GIF.test(f.src) || GIF.test(f.url);
 import { openTagPicker } from "./TagPicker";
 
 const ALL = "\0all", UNTAGGED = "\0untagged", PRIVATE = "\0private", CHANNEL = "\0channel";
@@ -121,7 +125,7 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
             {uri && !failed
                 ? <RN.Image source={{ uri }} style={{ width: size, height: size }} resizeMode="cover" onError={() => setFailed(true)} />
                 : <RN.View style={styles.noPreview}><RN.Text style={styles.noPreviewText}>{failed ? "Unavailable" : fav.video ? "Video" : "No preview"}</RN.Text></RN.View>}
-            {fav.video && (
+            {playable(fav) && (
                 // its own button: tap ▶ to watch, tap anywhere else to send
                 <RN.Pressable style={styles.play} hitSlop={6} onPress={() => previewMedia(fav)}>
                     <RN.View style={styles.playCircle}><RN.Text style={styles.playText}>▶</RN.Text></RN.View>
@@ -136,7 +140,7 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
 
 function tileMenu(fav: Fav) {
     const priv = fav.private;
-    const preview = { label: fav.video ? "Play" : "View", onPress: () => previewMedia(fav) };
+    const preview = { label: playable(fav) ? "Play" : "View", onPress: () => previewMedia(fav) };
     if (fav.channel) return showOptions(tagsOf(fav.url).join(", ") || "Favorite", [
         preview,
         { label: "Tags…", onPress: () => openTagPicker([fav]) },
