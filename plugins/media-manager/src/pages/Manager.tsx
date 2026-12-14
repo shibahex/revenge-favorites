@@ -2,7 +2,7 @@ import { React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
 import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { currentChannelId, goBack, onFavsChange, refreshFavs, saveToPhone, sendToCurrentChannel, showOptions } from "../discord";
+import { currentChannelId, goBack, onFavsChange, refreshFavs, previewMedia, saveToPhone, sendsAsFile, sendToCurrentChannel, sendVideoFile, showOptions } from "../discord";
 import {
     account, Fav, getFolders, hasHidden, isLocked, isUnlocked, makePrivate, makePublic, moveToChannel, onDataChange,
     removeFavorite, setUnlocked, tagsOf, visibleFavorites
@@ -62,7 +62,24 @@ const styles = stylesheet.createThemedStyleSheet({
         backgroundColor: "rgba(0,0,0,0.55)"
     },
     tagsText: { color: "#fff", fontSize: 10 },
-    videoMark: { position: "absolute", top: 4, right: 6, color: "#fff", fontSize: 14, textShadowColor: "#000", textShadowRadius: 3 },
+    play: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        width: 44,
+        height: 44,
+        alignItems: "center",
+        justifyContent: "center"
+    },
+    playCircle: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(0,0,0,0.55)"
+    },
+    playText: { color: "#fff", fontSize: 14, marginLeft: 2 },
     noPreview: { flex: 1, alignItems: "center", justifyContent: "center" },
     noPreviewText: { color: semanticColors.TEXT_MUTED, fontSize: 12 },
     empty: { padding: 24, textAlign: "center", color: semanticColors.TEXT_MUTED },
@@ -104,7 +121,12 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
             {uri && !failed
                 ? <RN.Image source={{ uri }} style={{ width: size, height: size }} resizeMode="cover" onError={() => setFailed(true)} />
                 : <RN.View style={styles.noPreview}><RN.Text style={styles.noPreviewText}>{failed ? "Unavailable" : fav.video ? "Video" : "No preview"}</RN.Text></RN.View>}
-            {fav.video && <RN.Text style={styles.videoMark}>▶</RN.Text>}
+            {fav.video && (
+                // its own button: tap ▶ to watch, tap anywhere else to send
+                <RN.Pressable style={styles.play} hitSlop={6} onPress={() => previewMedia(fav)}>
+                    <RN.View style={styles.playCircle}><RN.Text style={styles.playText}>▶</RN.Text></RN.View>
+                </RN.Pressable>
+            )}
             {fav.private && <RN.View style={styles.badge}><RN.Text style={styles.badgeText}>LOCAL</RN.Text></RN.View>}
             {fav.channel && <RN.View style={[styles.badge, styles.chanBadge]}><RN.Text style={styles.badgeText}>CHANNEL</RN.Text></RN.View>}
             {!!tagLine && <RN.View style={styles.tags}><RN.Text style={styles.tagsText} numberOfLines={1}>{tagLine}</RN.Text></RN.View>}
@@ -114,7 +136,9 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
 
 function tileMenu(fav: Fav) {
     const priv = fav.private;
+    const preview = { label: fav.video ? "Play" : "View", onPress: () => previewMedia(fav) };
     if (fav.channel) return showOptions(tagsOf(fav.url).join(", ") || "Favorite", [
+        preview,
         { label: "Tags…", onPress: () => openTagPicker([fav]) },
         ...(account().noSave ? [] : [{
             label: "Save to phone",
@@ -123,6 +147,7 @@ function tileMenu(fav: Fav) {
         { label: "Remove from favorites channel", isDestructive: true, onPress: () => { removeFavorite(fav.url); showToast("Removed from your favorites channel"); } }
     ]);
     showOptions(tagsOf(fav.url).join(", ") || "Favorite", [
+        preview,
         { label: "Tags…", onPress: () => openTagPicker([fav]) },
         ...(favoritesChannel() && !priv ? [{
             label: "Move to favorites channel (frees Discord space)",
@@ -185,7 +210,14 @@ export function Manager() {
             return;
         }
         goBack();
-        sendToCurrentChannel(f.url, channelId).catch((e: any) => showToast(String(e?.message ?? e)));
+        const asLink = () => sendToCurrentChannel(f.url, channelId);
+        const sending: Promise<unknown> = sendsAsFile(f.url)
+            ? sendVideoFile(channelId, f.url, () => showToast("Uploading video…")).then((ok): unknown => ok || asLink(), (e): unknown => {
+                showToast(`Couldn't upload (${e?.message ?? e}), sending the link`);
+                return asLink();
+            })
+            : asLink();
+        Promise.resolve(sending).catch((e: any) => showToast(String(e?.message ?? e)));
     }, []);
 
     const listed = folder != null ? folders.find(f => f.name === folder)?.tags ?? [] : folders.flatMap(f => f.tags);
@@ -239,7 +271,8 @@ export function Manager() {
                 maxToRenderPerBatch={18}
                 windowSize={7}
                 removeClippedSubviews
-                getItemLayout={(_: any, i: number) => ({ length: size + GAP, offset: (size + GAP) * Math.floor(i / COLUMNS), index: i })}
+                // with columns, FlatList asks per row (not per tile): getting this wrong makes scrolling jump
+                getItemLayout={(_: any, row: number) => ({ length: size + GAP, offset: GAP / 2 + (size + GAP) * row, index: row })}
                 renderItem={({ item }: { item: Fav; }) => (
                     <Tile fav={item} size={size} tagLine={tagsOf(item.url).join(" · ")} onPress={send} onLongPress={tileMenu} />
                 )}

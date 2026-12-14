@@ -5,6 +5,7 @@ import { findByProps, findByStoreName } from "@vendetta/metro";
 import { FluxDispatcher, React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
 import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
+import { isVideoUrl } from "./media";
 
 type Any = Record<string, any>;
 
@@ -321,4 +322,85 @@ export async function saveToPhone(url: string, video: boolean) {
     }
     logger.warn("[Media Manager] no media save API found");
     throw new Error("Saving isn't supported on this Discord version");
+}
+
+/* ---------- sending a video as a file ---------- */
+
+const ATTACHMENT = /^https:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\/attachments\//;
+
+/** Discord attachment videos: sent as a link, Discord shows the file name above the player. */
+export const sendsAsFile = (url: string) => ATTACHMENT.test(url) && isVideoUrl(url);
+
+function uploadLimit() {
+    // Nitro: 500 MB, Nitro Basic / Classic: 50 MB, everyone else: 10 MB
+    const t = currentUser()?.premiumType ?? 0;
+    return (t === 2 ? 500 : t === 1 || t === 3 ? 50 : 10) * 1024 * 1024;
+}
+
+/** A working link for an attachment (stored ones expire after about a day). */
+export async function freshUrl(url: string) {
+    try {
+        const r = await discordApi("POST", "/attachments/refresh-urls", { attachment_urls: [url] });
+        return r?.refreshed_urls?.[0]?.refreshed ?? url;
+    } catch {
+        return url;
+    }
+}
+
+/**
+ * Re-uploads an attachment video as a file, so it shows as a plain video with no link above it.
+ * Resolves false (nothing sent) when it can't, so the caller can send the link instead.
+ */
+export async function sendVideoFile(channelId: string, url: string, onStart?: () => void): Promise<boolean> {
+    const src = await freshUrl(url);
+    const head = await fetch(src, { method: "HEAD" }).catch(() => null);
+    const size = Number(head?.headers.get("content-length") ?? 0);
+    if (!head?.ok || size > uploadLimit()) {
+        if (size > uploadLimit()) showToast(`Too big to upload (${Math.round(size / 1048576)} MB), sending the link`);
+        return false;
+    }
+    onStart?.();
+    const res = await fetch(src);
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    const name = src.split(/[?#]/)[0].split("/").pop() || "video.mp4";
+    let filename = name;
+    try { filename = decodeURIComponent(name); } catch { }
+    filename = filename.replace(/[^\w.-]+/g, "_");
+    const slot = await discordApi("POST", `/channels/${channelId}/attachments`, { files: [{ filename, file_size: blob.size, id: "0" }] });
+    const att = slot?.attachments?.[0];
+    if (!att?.upload_url) throw new Error("Discord didn't give an upload slot");
+    const put = await fetch(att.upload_url, { method: "PUT", body: blob, headers: { "Content-Type": blob.type || "video/mp4" } });
+    if (!put.ok) throw new Error(`Upload failed (${put.status})`);
+    await discordApi("POST", `/channels/${channelId}/messages`, {
+        content: "",
+        attachments: [{ id: "0", filename, uploaded_filename: att.upload_filename }]
+    });
+    return true;
+}
+
+/* ---------- previewing ---------- */
+
+/** Opens a favorite in Discord's own media viewer (plays videos); the browser if that's not found. */
+export async function previewMedia(fav: { url: string; src: string; width: number; height: number; video: boolean; }) {
+    const uri = ATTACHMENT.test(fav.src) ? await freshUrl(fav.src) : fav.src;
+    const viewer = findByProps("openMediaModal") as Any;
+    const { width, height } = RN.Dimensions.get("window");
+    try {
+        if (!viewer?.openMediaModal) throw new Error("no media viewer");
+        viewer.openMediaModal({
+            initialSources: [{
+                uri,
+                sourceURI: uri,
+                ...(fav.video ? { videoURI: uri, type: "video", isVideo: true } : { type: "image" }),
+                width: fav.width || width,
+                height: fav.height || width
+            }],
+            initialIndex: 0,
+            originLayout: { width: 0, height: 0, x: width / 2, y: height / 2, resizeMode: "fill" }
+        });
+    } catch (e) {
+        logger.warn("[Media Manager] media viewer failed, opening in the browser", e);
+        RN.Linking.openURL(uri);
+    }
 }
