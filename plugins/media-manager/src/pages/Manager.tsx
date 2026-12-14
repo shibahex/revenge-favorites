@@ -2,7 +2,7 @@ import { React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
 import { semanticColors } from "@vendetta/ui";
 import { showToast } from "@vendetta/ui/toasts";
 
-import { currentChannelId, goBack, onFavsChange, refreshFavs, previewMedia, saveToPhone, sendsAsFile, sendToCurrentChannel, sendVideoFile, showOptions } from "../discord";
+import { clearReply, currentChannelId, goBack, pendingReply, onFavsChange, refreshFavs, previewMedia, saveToPhone, sendsAsFile, sendToCurrentChannel, sendVideoFile, showOptions } from "../discord";
 import {
     account, Fav, getFolders, hasHidden, isLocked, isUnlocked, makePrivate, makePublic, moveToChannel, onDataChange,
     removeFavorite, setUnlocked, tagsOf, visibleFavorites
@@ -213,10 +213,13 @@ export function Manager() {
             showToast(String(e?.message ?? e));
             return;
         }
+        // reply to whatever you were replying to before opening this
+        const reply = pendingReply(channelId);
+        if (reply) clearReply(channelId);
         goBack();
-        const asLink = () => sendToCurrentChannel(f.url, channelId);
+        const asLink = () => sendToCurrentChannel(f.url, channelId, reply);
         const sending: Promise<unknown> = sendsAsFile(f.url)
-            ? sendVideoFile(channelId, f.url, () => showToast("Uploading video…")).then((ok): unknown => ok || asLink(), (e): unknown => {
+            ? sendVideoFile(channelId, f.url, () => showToast("Uploading video…"), reply).then((ok): unknown => ok || asLink(), (e): unknown => {
                 showToast(`Couldn't upload (${e?.message ?? e}), sending the link`);
                 return asLink();
             })

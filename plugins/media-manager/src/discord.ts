@@ -141,20 +141,59 @@ export async function discordApi(method: "GET" | "POST" | "PATCH" | "DELETE", pa
     }
 }
 
-async function sendViaApi(channelId: string, content: string) {
-    await discordApi("POST", `/channels/${channelId}/messages`, { content, tts: false });
+/* ---------- replies ---------- */
+
+/** The reply you had open in the chat (the "Replying to…" bar), if any. */
+export interface Reply { channelId: string; messageId: string; guildId?: string; mention: boolean; raw: Any; }
+
+const PendingReplyStore = findByStoreName("PendingReplyStore") as Any;
+
+export function pendingReply(channelId: string): Reply | undefined {
+    const r = PendingReplyStore?.getPendingReply?.(channelId);
+    const m = r?.message;
+    if (!m?.id) return;
+    return { channelId, messageId: m.id, guildId: r.channel?.guild_id ?? r.channel?.getGuildId?.(), mention: r.shouldMention !== false, raw: r };
+}
+
+/** Closes the "Replying to…" bar, like sending normally does. */
+export function clearReply(channelId: string) {
+    try { FluxDispatcher.dispatch({ type: "DELETE_PENDING_REPLY", channelId }); } catch { }
+}
+
+/** message_reference + allowed_mentions for the API. */
+export const replyFields = (r?: Reply) => r ? {
+    message_reference: { channel_id: r.channelId, message_id: r.messageId, ...(r.guildId ? { guild_id: r.guildId } : {}) },
+    ...(r.mention ? {} : { allowed_mentions: { parse: ["users", "roles", "everyone"], replied_user: false } })
+} : {};
+
+/** Options for Discord's own sendMessage. */
+function replyOptions(r?: Reply) {
+    if (!r) return undefined;
+    const helper = findByProps("getSendMessageOptionsForReply") as Any;
+    try {
+        const o = helper?.getSendMessageOptionsForReply?.(r.raw);
+        if (o) return o;
+    } catch { }
+    return {
+        messageReference: { channel_id: r.channelId, message_id: r.messageId, guild_id: r.guildId },
+        ...(r.mention ? {} : { allowedMentions: { parse: ["users", "roles", "everyone"], replied_user: false } })
+    };
+}
+
+async function sendViaApi(channelId: string, content: string, reply?: Reply) {
+    await discordApi("POST", `/channels/${channelId}/messages`, { content, tts: false, ...replyFields(reply) });
 }
 
 /**
  * Sends `content` to the open chat. Uses Discord's own send (shows up instantly); if that's missing,
  * fails, or quietly does nothing, posts it through the API instead.
  */
-export async function sendToCurrentChannel(content: string, channelId = currentChannelId()) {
+export async function sendToCurrentChannel(content: string, channelId = currentChannelId(), reply?: Reply) {
     const actions = messageActions();
     if (actions) {
         const watch = waitForMessage(channelId, content, 2500);
         try {
-            const sent = actions.sendMessage(channelId, { content, tts: false, invalidEmojis: [], validNonShortcutEmojis: [] });
+            const sent = actions.sendMessage(channelId, { content, tts: false, invalidEmojis: [], validNonShortcutEmojis: [] }, undefined, replyOptions(reply));
             // a send that resolves/rejects later is fine; a sync throw or rejection means fall back
             Promise.resolve(sent).catch(e => { logger.warn("[Media Manager] sendMessage rejected", e); watch.stop(); });
             if (await watch.seen) return;
@@ -164,7 +203,7 @@ export async function sendToCurrentChannel(content: string, channelId = currentC
         }
         logger.warn("[Media Manager] Discord's send didn't go through, using the API");
     }
-    await sendViaApi(channelId, content);
+    await sendViaApi(channelId, content, reply);
 }
 
 /* ---------- navigation / sheets ---------- */
@@ -351,7 +390,7 @@ export async function freshUrl(url: string) {
  * Re-uploads an attachment video as a file, so it shows as a plain video with no link above it.
  * Resolves false (nothing sent) when it can't, so the caller can send the link instead.
  */
-export async function sendVideoFile(channelId: string, url: string, onStart?: () => void): Promise<boolean> {
+export async function sendVideoFile(channelId: string, url: string, onStart?: () => void, reply?: Reply): Promise<boolean> {
     const src = await freshUrl(url);
     const head = await fetch(src, { method: "HEAD" }).catch(() => null);
     const size = Number(head?.headers.get("content-length") ?? 0);
@@ -374,7 +413,8 @@ export async function sendVideoFile(channelId: string, url: string, onStart?: ()
     if (!put.ok) throw new Error(`Upload failed (${put.status})`);
     await discordApi("POST", `/channels/${channelId}/messages`, {
         content: "",
-        attachments: [{ id: "0", filename, uploaded_filename: att.upload_filename }]
+        attachments: [{ id: "0", filename, uploaded_filename: att.upload_filename }],
+        ...replyFields(reply)
     });
     return true;
 }
