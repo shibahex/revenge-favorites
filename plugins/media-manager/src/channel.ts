@@ -101,7 +101,8 @@ function syncIn(m: Any): SyncMessage | null {
 }
 
 function favsIn(m: Any): ChannelFav[] {
-    if (!mine(m) || syncIn(m)) return [];
+    // DM copies from /syncdms (desktop) aren't favorites
+    if (!mine(m) || syncIn(m) || String(m.content ?? "").startsWith("-# DM ·")) return [];
     const base = { messageId: m.id, tags: tagsInText(m.content ?? ""), content: m.content ?? "", added: addedAt(m.id) };
     const out: ChannelFav[] = [];
     for (const a of m.attachments ?? []) {
