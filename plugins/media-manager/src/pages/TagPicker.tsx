@@ -1,6 +1,5 @@
 import { React, ReactNative as RN } from "@vendetta/metro/common";
 import { showInputAlert } from "@vendetta/ui/alerts";
-import { Forms } from "@vendetta/ui/components";
 import { showToast } from "@vendetta/ui/toasts";
 
 import { openPage } from "../discord";
@@ -10,7 +9,26 @@ import {
 import { saveLink } from "../channel";
 import { favLink, Media } from "../media";
 
-const { FormSection, FormSwitchRow, FormRow, FormDivider } = Forms as any;
+import { C } from "../theme";
+
+const styles = RN.StyleSheet.create({
+    section: { color: C.muted, fontSize: 12, fontWeight: "700", textTransform: "uppercase", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
+    row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, backgroundColor: C.surface, borderBottomWidth: 1, borderBottomColor: C.bg },
+    label: { flex: 1, color: C.text, fontSize: 16 },
+    action: { flex: 1, color: C.brand, fontSize: 16, fontWeight: "600" },
+    sub: { color: C.muted, fontSize: 13, paddingHorizontal: 16, paddingVertical: 12 }
+});
+
+function Row({ label, value, onPress }: { key?: string; label: string; value?: boolean; onPress(): void; }) {
+    return (
+        <RN.Pressable style={styles.row} onPress={onPress}>
+            <RN.Text style={value == null ? styles.action : styles.label}>{label}</RN.Text>
+            {value != null && (
+                <RN.Switch value={value} onValueChange={onPress} trackColor={{ false: C.surfaceHi, true: C.brand }} thumbColor="#fff" />
+            )}
+        </RN.Pressable>
+    );
+}
 
 interface Props {
     media: Media[];
@@ -88,26 +106,24 @@ function TagPicker({ media, favorite }: Props) {
     const has = (tag: string) => keys().every(k => tagsOf(k).includes(tag));
 
     return (
-        <RN.ScrollView style={{ flex: 1 }}>
-            {!folders.length && !unlisted.length && <FormRow label="No tags yet" subLabel="Create one below." />}
+        <RN.ScrollView style={{ flex: 1, backgroundColor: C.bg }}>
+            {!folders.length && !unlisted.length && <RN.Text style={styles.sub}>No tags yet. Create one below.</RN.Text>}
             {folders.map(f => (
-                <FormSection key={f.name || "\0"} title={f.name ? (f.hidden ? "🔒 " : "") + f.name : "Tags"}>
-                    {f.tags.map(t => (
-                        <FormSwitchRow key={t.name} label={t.name} value={has(t.name)} onValueChange={() => tick(t.name)} />
-                    ))}
-                    {f.name && <FormRow label={`+ New tag in ${f.name}`} onPress={() => newTag(f.name)} />}
-                </FormSection>
+                <RN.View key={f.name || "\0"}>
+                    <RN.Text style={styles.section}>{f.name ? (f.hidden ? "🔒 " : "") + f.name : "Tags"}</RN.Text>
+                    {f.tags.map(t => <Row key={t.name} label={t.name} value={has(t.name)} onPress={() => tick(t.name)} />)}
+                    {!!f.name && <Row label={`+ New tag in ${f.name}`} onPress={() => newTag(f.name)} />}
+                </RN.View>
             ))}
             {!!unlisted.length && (
-                <FormSection title={folders.length ? "Other tags on your favorites" : "Tags"}>
-                    {unlisted.map(t => (
-                        <FormSwitchRow key={t} label={t} value={has(t)} onValueChange={() => tick(t)} />
-                    ))}
-                </FormSection>
+                <RN.View>
+                    <RN.Text style={styles.section}>{folders.length ? "Other tags on your favorites" : "Tags"}</RN.Text>
+                    {unlisted.map(t => <Row key={t} label={t} value={has(t)} onPress={() => tick(t)} />)}
+                </RN.View>
             )}
-            <FormDivider />
-            <FormRow label="+ New tag" onPress={() => newTag()} />
-            <FormRow label="+ New folder" onPress={newFolder} />
+            <RN.View style={{ height: 16 }} />
+            <Row label="+ New tag" onPress={() => newTag()} />
+            <Row label="+ New folder" onPress={newFolder} />
         </RN.ScrollView>
     );
 }

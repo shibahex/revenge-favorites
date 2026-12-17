@@ -2,10 +2,10 @@
 
 import { logger } from "@vendetta";
 import { findByProps, findByStoreName } from "@vendetta/metro";
-import { FluxDispatcher, React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
-import { semanticColors } from "@vendetta/ui";
+import { FluxDispatcher, React, ReactNative as RN } from "@vendetta/metro/common";
 import { showToast } from "@vendetta/ui/toasts";
 import { isVideoUrl } from "./media";
+import { C } from "./theme";
 
 type Any = Record<string, any>;
 
@@ -213,14 +213,13 @@ export async function sendToCurrentChannel(content: string, channelId = currentC
 /** Screens we opened as popups, newest last, so goBack() closes the right one. */
 const openScreens: { close(): void; }[] = [];
 
-// Discord's colors are theme tokens, not color strings: they only work through a themed stylesheet
-const frameStyles = stylesheet.createThemedStyleSheet({
-    root: { flex: 1, backgroundColor: semanticColors.BACKGROUND_PRIMARY },
-    title: { flex: 1, fontSize: 18, fontWeight: "700", color: semanticColors.HEADER_PRIMARY },
-    close: { fontSize: 20, color: semanticColors.INTERACTIVE_NORMAL }
-});
-/** solid fallback underneath, in case the theme color doesn't resolve */
-const SOLID = { backgroundColor: "#1e1f22" };
+// plain colors: Discord's theme tokens came out as light-theme colors in our popups (see theme.ts)
+const frameStyles = {
+    root: { flex: 1, backgroundColor: C.bg },
+    title: { flex: 1, fontSize: 18, fontWeight: "700" as const, color: C.header },
+    close: { fontSize: 20, color: C.muted }
+};
+const SOLID = { backgroundColor: C.bg };
 
 function ScreenFrame({ title, render, onClose }: { title: string; render: () => any; onClose(): void; }) {
     const insets = findByProps("useSafeAreaInsets")?.useSafeAreaInsets?.() ?? { top: 0, bottom: 0 };

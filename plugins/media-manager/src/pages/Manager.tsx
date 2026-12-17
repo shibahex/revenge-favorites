@@ -1,34 +1,35 @@
-import { React, ReactNative as RN, stylesheet } from "@vendetta/metro/common";
-import { semanticColors } from "@vendetta/ui";
+import { React, ReactNative as RN } from "@vendetta/metro/common";
 import { showToast } from "@vendetta/ui/toasts";
 
 import { clearReply, currentChannelId, goBack, pendingReply, onFavsChange, refreshFavs, previewMedia, saveToPhone, sendsAsFile, sendToCurrentChannel, sendVideoFile, showOptions } from "../discord";
+import { findSentHere, isDm, onSentChange, sentIn } from "../sent";
 import {
     account, Fav, getFolders, hasHidden, isLocked, isUnlocked, makePrivate, makePublic, moveToChannel, onDataChange,
     removeFavorite, setUnlocked, tagsOf, visibleFavorites
 } from "../data";
 import { favoritesChannel, onChannelChange, refreshIfStale } from "../channel";
 import { tileUrl } from "../media";
+import { C } from "../theme";
+import { openTagPicker } from "./TagPicker";
 
 /** GIFs (files, Tenor, Giphy) get the ▶ too: the grid only shows them still. */
 const GIF = /\.gif(?:[?#]|$)|^https:\/\/(?:media\d?\.)?tenor\.com\/|^https:\/\/tenor\.com\/view\/|giphy\.com\//i;
 const playable = (f: Fav) => f.video || GIF.test(f.src) || GIF.test(f.url);
-import { openTagPicker } from "./TagPicker";
 
-const ALL = "\0all", UNTAGGED = "\0untagged", PRIVATE = "\0private", CHANNEL = "\0channel";
+const ALL = "\0all", UNTAGGED = "\0untagged", PRIVATE = "\0private", CHANNEL = "\0channel", SENT = "\0sent";
 const COLUMNS = 3;
 const GAP = 4;
 
-const styles = stylesheet.createThemedStyleSheet({
-    root: { flex: 1, backgroundColor: semanticColors.BACKGROUND_PRIMARY },
+const styles = RN.StyleSheet.create({
+    root: { flex: 1, backgroundColor: C.bg },
     search: {
         margin: 8,
         marginBottom: 4,
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 10,
-        backgroundColor: semanticColors.BACKGROUND_SECONDARY,
-        color: semanticColors.TEXT_NORMAL,
+        backgroundColor: C.surface,
+        color: C.text,
         fontSize: 15
     },
     chips: { flexGrow: 0, paddingHorizontal: 6, paddingVertical: 4 },
@@ -39,12 +40,14 @@ const styles = stylesheet.createThemedStyleSheet({
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 16,
-        backgroundColor: semanticColors.BACKGROUND_SECONDARY
+        backgroundColor: C.surface
     },
-    chipOn: { backgroundColor: semanticColors.BUTTON_POSITIVE_BACKGROUND ?? "#5865f2" },
-    chipText: { color: semanticColors.TEXT_NORMAL, fontSize: 13, fontWeight: "600" },
-    chipCount: { color: semanticColors.TEXT_MUTED, fontSize: 11, marginLeft: 5 },
-    tile: { margin: GAP / 2, borderRadius: 8, overflow: "hidden", backgroundColor: semanticColors.BACKGROUND_SECONDARY },
+    chipOn: { backgroundColor: C.brand },
+    chipText: { color: C.text, fontSize: 13, fontWeight: "600" },
+    chipTextOn: { color: "#fff" },
+    chipCount: { color: C.muted, fontSize: 11, marginLeft: 5 },
+    chipCountOn: { color: "rgba(255,255,255,0.8)" },
+    tile: { margin: GAP / 2, borderRadius: 8, overflow: "hidden", backgroundColor: C.surface },
     chanBadge: { backgroundColor: "rgba(35,165,90,0.9)" },
     badge: {
         position: "absolute",
@@ -56,6 +59,8 @@ const styles = stylesheet.createThemedStyleSheet({
         backgroundColor: "rgba(88,101,242,0.9)"
     },
     badgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+    sentBadge: { position: "absolute", top: 4, right: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: C.green, alignItems: "center", justifyContent: "center" },
+    sentMark: { color: "#fff", fontSize: 11, fontWeight: "900" },
     tags: {
         position: "absolute",
         left: 0,
@@ -85,38 +90,40 @@ const styles = stylesheet.createThemedStyleSheet({
     },
     playText: { color: "#fff", fontSize: 14, marginLeft: 2 },
     noPreview: { flex: 1, alignItems: "center", justifyContent: "center" },
-    noPreviewText: { color: semanticColors.TEXT_MUTED, fontSize: 12 },
-    empty: { padding: 24, textAlign: "center", color: semanticColors.TEXT_MUTED },
+    noPreviewText: { color: C.muted, fontSize: 12 },
+    empty: { padding: 24, textAlign: "center", color: C.muted },
     bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingBottom: 4 },
-    barText: { flex: 1, color: semanticColors.TEXT_MUTED, fontSize: 12 },
-    lock: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: semanticColors.BACKGROUND_SECONDARY },
-    lockText: { color: semanticColors.TEXT_NORMAL, fontSize: 12, fontWeight: "600" }
+    barText: { flex: 1, color: C.muted, fontSize: 12 },
+    lock: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: C.surface },
+    lockText: { color: C.text, fontSize: 12, fontWeight: "600" }
 });
 
-function useRefresh() {
+function useRefresh(chatId: string) {
     const [, setTick] = React.useState(0);
     React.useEffect(() => {
         const bump = () => setTick(t => t + 1);
         const a = onDataChange(bump);
         const b = onFavsChange(bump);
         const c = onChannelChange(bump);
+        const d = onSentChange(bump);
         refreshFavs(true); // pick up favorites added on the PC
         refreshIfStale();
-        return () => { a(); b(); c(); };
+        findSentHere(chatId);
+        return () => { a(); b(); c(); d(); };
     }, []);
 }
 
 function Chip({ label, count, on, onPress }: { key?: string; label: string; count?: number; on: boolean; onPress(): void; }) {
     return (
         <RN.Pressable style={[styles.chip, on && styles.chipOn]} onPress={onPress}>
-            <RN.Text style={styles.chipText}>{label}</RN.Text>
-            {count != null && <RN.Text style={styles.chipCount}>{count}</RN.Text>}
+            <RN.Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</RN.Text>
+            {count != null && <RN.Text style={[styles.chipCount, on && styles.chipCountOn]}>{count}</RN.Text>}
         </RN.Pressable>
     );
 }
 
-const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
-    fav: Fav; size: number; tagLine: string; onPress(f: Fav): void; onLongPress(f: Fav): void;
+const Tile = React.memo(({ fav, size, tagLine, sent, onPress, onLongPress }: {
+    fav: Fav; size: number; tagLine: string; sent: boolean; onPress(f: Fav): void; onLongPress(f: Fav): void;
 }) => {
     const uri = tileUrl(fav.src, fav.width, fav.height);
     const [failed, setFailed] = React.useState(false);
@@ -131,6 +138,7 @@ const Tile = React.memo(({ fav, size, tagLine, onPress, onLongPress }: {
                     <RN.View style={styles.playCircle}><RN.Text style={styles.playText}>▶</RN.Text></RN.View>
                 </RN.Pressable>
             )}
+            {sent && <RN.View style={[styles.sentBadge, playable(fav) && { right: 44 }]}><RN.Text style={styles.sentMark}>✓</RN.Text></RN.View>}
             {fav.private && <RN.View style={styles.badge}><RN.Text style={styles.badgeText}>LOCAL</RN.Text></RN.View>}
             {fav.channel && <RN.View style={[styles.badge, styles.chanBadge]}><RN.Text style={styles.badgeText}>CHANNEL</RN.Text></RN.View>}
             {!!tagLine && <RN.View style={styles.tags}><RN.Text style={styles.tagsText} numberOfLines={1}>{tagLine}</RN.Text></RN.View>}
@@ -170,7 +178,10 @@ function tileMenu(fav: Fav) {
 }
 
 export function Manager() {
-    useRefresh();
+    // the chat the manager was opened from: "sent here" is only for DMs
+    const [chatId] = React.useState<string>(() => currentChannelId() ?? "");
+    const inDm = !!chatId && isDm(chatId);
+    useRefresh(chatId);
     const [filter, setFilter] = React.useState(ALL);
     const [folder, setFolder] = React.useState<string | null>(null);
     const [query, setQuery] = React.useState("");
@@ -183,12 +194,13 @@ export function Manager() {
     const favs = visibleFavorites();
     const folders = getFolders();
     const counts = new Map<string, number>();
-    let untagged = 0, privCount = 0, chanCount = 0;
+    let untagged = 0, privCount = 0, chanCount = 0, sentCount = 0;
     for (const f of favs) {
         const t = tagsOf(f.url);
         if (!t.length) untagged++;
         if (f.private) privCount++;
         if (f.channel) chanCount++;
+        if (inDm && sentIn(f.url, chatId)) sentCount++;
         for (const x of t) counts.set(x, (counts.get(x) ?? 0) + 1);
     }
 
@@ -199,7 +211,8 @@ export function Manager() {
         if (filter === UNTAGGED && t.length) return false;
         if (filter === PRIVATE && !f.private) return false;
         if (filter === CHANNEL && !f.channel) return false;
-        if (filter !== ALL && filter !== UNTAGGED && filter !== PRIVATE && filter !== CHANNEL && !t.includes(filter)) return false;
+        if (filter === SENT && !(inDm && sentIn(f.url, chatId))) return false;
+        if (filter !== ALL && filter !== UNTAGGED && filter !== PRIVATE && filter !== CHANNEL && filter !== SENT && !t.includes(filter)) return false;
         if (folderTags && filter === ALL && !t.some(x => folderTags.has(x))) return false;
         if (q && !(t.join(" ") + " " + decodeURIComponent(f.url)).toLowerCase().includes(q)) return false;
         return true;
@@ -240,12 +253,12 @@ export function Manager() {
             <RN.TextInput
                 style={styles.search}
                 placeholder="Search tags or links…"
-                placeholderTextColor="#888"
+                placeholderTextColor={C.muted}
                 value={query}
                 onChangeText={setQuery}
             />
             <RN.View style={styles.bar}>
-                <RN.Text style={styles.barText}>{shown.length} of {favs.length} · tap to send · hold for options</RN.Text>
+                <RN.Text style={styles.barText}>{shown.length} of {favs.length} · tap to send · hold for options{inDm ? " · ✓ = sent here" : ""}</RN.Text>
                 {hasHidden() && (
                     <RN.Pressable style={styles.lock} onPress={() => setUnlocked(!isUnlocked())}>
                         <RN.Text style={styles.lockText}>{isLocked() ? "🔒 Hidden" : "🔓 Shown"}</RN.Text>
@@ -265,6 +278,7 @@ export function Manager() {
                 <Chip label="Untagged" count={untagged} on={filter === UNTAGGED} onPress={() => setFilter(UNTAGGED)} />
                 {privCount > 0 && <Chip label="Local" count={privCount} on={filter === PRIVATE} onPress={() => setFilter(PRIVATE)} />}
                 {chanCount > 0 && <Chip label="Channel" count={chanCount} on={filter === CHANNEL} onPress={() => setFilter(CHANNEL)} />}
+                {inDm && sentCount > 0 && <Chip label="✓ Sent here" count={sentCount} on={filter === SENT} onPress={() => setFilter(filter === SENT ? ALL : SENT)} />}
                 {visibleTags.map(t => (
                     <Chip key={t.name} label={t.name} count={counts.get(t.name) ?? 0} on={filter === t.name} onPress={() => setFilter(filter === t.name ? ALL : t.name)} />
                 ))}
@@ -281,7 +295,7 @@ export function Manager() {
                 // with columns, FlatList asks per row (not per tile): getting this wrong makes scrolling jump
                 getItemLayout={(_: any, row: number) => ({ length: size + GAP, offset: GAP / 2 + (size + GAP) * row, index: row })}
                 renderItem={({ item }: { item: Fav; }) => (
-                    <Tile fav={item} size={size} tagLine={tagsOf(item.url).join(" · ")} onPress={send} onLongPress={tileMenu} />
+                    <Tile fav={item} size={size} tagLine={tagsOf(item.url).join(" · ")} sent={inDm && sentIn(item.url, chatId)} onPress={send} onLongPress={tileMenu} />
                 )}
                 ListEmptyComponent={<RN.Text style={styles.empty}>Nothing here.</RN.Text>}
             />
