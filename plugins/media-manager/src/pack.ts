@@ -45,7 +45,8 @@ export interface Part { i: number; n: number; data: string; }
 /** Every part found in a piece of text (a single copied part, or several pasted together). */
 export function findParts(text: string): Part[] {
     const out: Part[] = [];
-    const re = /MMX1\|(\d+)\|(\d+)\|([A-Za-z0-9+/=\s]+)/g;
+    // data runs up to the next part's "MMX1|" (its letters are base64 too, so stop there explicitly)
+    const re = /MMX1\|(\d+)\|(\d+)\|((?:(?!MMX1\|)[A-Za-z0-9+/=\s])+)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(text))) out.push({ i: +m[1], n: +m[2], data: m[3].replace(/\s+/g, "") });
     return out;
