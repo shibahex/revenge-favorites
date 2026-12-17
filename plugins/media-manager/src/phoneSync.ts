@@ -48,7 +48,7 @@ async function run() {
         const snap: Snapshot | null = a.chanSync[ch] ?? null;
         const hidden = hiddenTagNames();
         let touched = false;
-        const { file, snapshot } = syncPass({
+        const { file, snapshot, blocked } = syncPass({
             keys: () => Object.keys(discordFavs()),
             localTags: key => tagsOf(key).filter(t => !hidden.has(t)),
             applyTags(key, tags) {
@@ -68,6 +68,10 @@ async function run() {
                 for (const t of other.tags) addTag(t.name, t.folder, t.keywords);
             }
         }, remote, snap, !!remote?.full);
+        if (blocked) {
+            logger.warn(`[Media Manager] sync skipped: ${blocked}`);
+            return;
+        }
         if (file && Date.now() - lastWriteAt < MIN_WRITE_GAP) {
             // too soon: try again once the gap is over (nothing is saved until then)
             again = false;

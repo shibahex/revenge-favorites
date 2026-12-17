@@ -146,7 +146,9 @@ async function readChannel() {
         const found: SyncMessage[] = [];
         let before = "";
         for (let page = 0; page < MAX_PAGES; page++) {
-            const msgs: Any[] = await api("GET", `/channels/${ch}/messages`, undefined, { limit: "100", ...(before ? { before } : {}) }) ?? [];
+            const msgs = await api("GET", `/channels/${ch}/messages`, undefined, { limit: "100", ...(before ? { before } : {}) });
+            // a failed read must never look like an empty channel (the sync would take it as "no file")
+            if (!Array.isArray(msgs)) throw new Error("Discord didn't return the channel's messages");
             for (const m of msgs) {
                 all.push(...favsIn(m));
                 const s = syncIn(m);
@@ -281,7 +283,8 @@ export async function postSyncFile(text: string, filename: string, content: stri
     if (!put.ok) throw new Error(`upload failed (${put.status})`);
     const m = await api("POST", `/channels/${ch}/messages`, { content, attachments: [{ id: "0", filename, uploaded_filename: att.upload_filename }] });
     if (m?.id) ownSyncs.add(m.id);
-    const old = syncs.map(s => s.id);
+    // keep the newest older file as a backup; only ones older than that go
+    const old = syncs.map(s => s.id).slice(1);
     onCreate({ message: m });
     for (const id of old) {
         await sleep(3000);

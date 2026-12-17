@@ -38,12 +38,39 @@ export interface SyncIO {
 
 const canon = (tags: string[]) => [...new Set(tags.map(t => t.trim().toLowerCase()).filter(Boolean))].sort().join(",");
 
+/** A pass that would clear tags from more favorites than this is refused (see syncPass). */
+const massLimit = (tagged: number) => Math.max(25, Math.floor(tagged * 0.3));
+
 /**
  * One sync pass. `remote` is the newest sync file (null if there is none yet). Returns the file to
- * write (null if nothing changed here) and the new snapshot to keep.
+ * write (null if nothing changed here) and the new snapshot to keep. `blocked` says why a pass
+ * was refused (nothing applied, nothing written, snapshot unchanged).
+ *
+ * Safety: a missing file is never read as "everything was deleted" (a failed or empty channel
+ * read looked exactly like that once and wiped every tag), and a pass that would clear tags from
+ * a large share of the favorites at once, from either side, is refused.
  */
-export function syncPass(io: SyncIO, remote: SyncFile | null, snap: Snapshot | null, full = false) {
+export function syncPass(io: SyncIO, remote: SyncFile | null, snap: Snapshot | null, full = false): { file: SyncFile | null; snapshot: Snapshot; blocked?: string; } {
+    // synced before but no file now: the read failed or the file is gone; never treat that as a deletion
+    if (!remote && snap) return { file: null, snapshot: snap, blocked: "no sync file found (keeping everything as is)" };
     const first = !snap;
+
+    if (snap) {
+        let tagged = 0, remoteClears = 0, localClears = 0;
+        const keys = new Set([...io.keys(), ...Object.keys(remote?.tags ?? {})]);
+        for (const key of keys) {
+            const p = snap.tags[key];
+            const lc = canon(io.localTags(key));
+            const rc = canon(remote?.tags[key] ?? []);
+            if (lc) tagged++;
+            if (!p) continue;
+            if (rc !== p.r && !rc && lc) remoteClears++;
+            else if (rc === p.r && lc !== p.l && !lc && p.l) localClears++;
+        }
+        const limit = massLimit(Math.max(tagged, Object.keys(remote?.tags ?? {}).length));
+        if (remoteClears > limit) return { file: null, snapshot: snap, blocked: `the sync file would clear tags from ${remoteClears} favorites at once (refused)` };
+        if (localClears > limit) return { file: null, snapshot: snap, blocked: `${localClears} favorites lost their tags here at once (refused to sync that)` };
+    }
     const prev: Snapshot = snap ?? { tags: {} };
     const next: Snapshot = { tags: {} };
     const out: Record<string, string[]> = { ...(remote?.tags ?? {}) };
