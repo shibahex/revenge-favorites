@@ -299,10 +299,23 @@ let fullHint = () => false;
 export const setFullHint = (fn: () => boolean) => { fullHint = fn; };
 export const savesToChannel = () => !!favoritesChannel() && (account().saveTo === "channel" || fullHint());
 
+/** Called with each new favorite (set by sent.ts: it's already in the chat it came from). */
+let favoritedHook: (m: Media) => void = () => { };
+export const onFavorited = (fn: (m: Media) => void) => { favoritedHook = fn; };
+
+/** links being posted to the favorites channel right now (a second tap used to post it twice) */
+const savingToChannel = new Set<string>();
+
 export function addFavorite(m: Media, privately = false) {
     if (favKeyOf(m)) return;
+    try { favoritedHook(m); } catch { }
     if (!privately && savesToChannel()) {
-        saveLink(favLink(m.url), []).catch(e => showToast(`Couldn't save to the favorites channel: ${e?.message ?? e}`));
+        const link = favLink(m.url);
+        if (savingToChannel.has(link)) return;
+        savingToChannel.add(link);
+        saveLink(link, [])
+            .catch(e => showToast(`Couldn't save to the favorites channel: ${e?.message ?? e}`))
+            .finally(() => savingToChannel.delete(link));
         return;
     }
     if (privately) {

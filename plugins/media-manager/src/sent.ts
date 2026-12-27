@@ -7,7 +7,8 @@ import { logger } from "@vendetta";
 import { findByStoreName } from "@vendetta/metro";
 import { FluxDispatcher } from "@vendetta/metro/common";
 
-import { account, allFavorites } from "./data";
+import { account, allFavorites, onFavorited } from "./data";
+import { favLink, forwardedOf } from "./media";
 import { currentUserId, discordApi as api, MessageStore } from "./discord";
 
 type Any = Record<string, any>;
@@ -72,6 +73,7 @@ function urlsOf(m: Any): string[] {
     const out: string[] = [...(String(m?.content ?? "").match(/https?:\/\/\S+/g) ?? [])];
     for (const e of m?.embeds ?? []) out.push(e?.url, e?.image?.url, e?.thumbnail?.url, e?.video?.url);
     for (const a of m?.attachments ?? []) out.push(a?.url, a?.proxy_url ?? a?.proxyURL);
+    for (const f of forwardedOf(m)) out.push(...urlsOf(f));
     return out.filter((u): u is string => typeof u === "string");
 }
 
@@ -97,7 +99,12 @@ export function scanMessages(channelId: string, messages: Any[]) {
 
 let cache: { v: number; ch: string; set: Set<string>; } | null = null;
 export function sentIn(url: string, channelId: string) {
-    if (cache?.v !== version || cache.ch !== channelId) cache = { v: version, ch: channelId, set: new Set(sentMap()[channelId] ?? []) };
+    if (cache?.v !== version || cache.ch !== channelId) {
+        // plus what the people in this DM posted anywhere ("user:<id>", from favoriting it)
+        const map = sentMap();
+        const people: string[] = ChannelStore?.getChannel?.(channelId)?.recipients ?? [];
+        cache = { v: version, ch: channelId, set: new Set([...(map[channelId] ?? []), ...people.flatMap(id => map[`user:${id}`] ?? [])]) };
+    }
     return cache.set.has(url);
 }
 
@@ -110,11 +117,33 @@ const onUpdate = ({ message: m }: Any) => {
     if (m?.channel_id && m.embeds?.length && isDm(m.channel_id)) scanMessages(m.channel_id, [m]);
 };
 
+/** Marks these links as already in the DM (e.g. you favorited what the other person posted). */
+export function markInChat(channelId: string, urls: string[]) {
+    if (!channelId || (!channelId.startsWith("user:") && !isDm(channelId))) return;
+    const map = sentMap();
+    const have = new Set(map[channelId] ?? []);
+    const before = have.size;
+    urls.forEach(u => have.add(u));
+    if (have.size === before) return;
+    map[channelId] = [...have].slice(-MAX_PER_CHAT);
+    saveSoon();
+    version++;
+    listeners.forEach(fn => fn());
+}
+
 export function startSent() {
+    // favoriting from a DM: it's already in that DM
+    // and someone else's post counts in your DMs with them, wherever you saved it from
+    onFavorited(m => {
+        const urls = [...new Set([m.url, favLink(m.url)])];
+        if (m.channelId) markInChat(m.channelId, urls);
+        if (m.authorId && m.authorId !== currentUserId()) markInChat(`user:${m.authorId}`, urls);
+    });
     FluxDispatcher.subscribe("MESSAGE_CREATE", onCreate);
     FluxDispatcher.subscribe("MESSAGE_UPDATE", onUpdate);
 }
 export function stopSent() {
+    onFavorited(() => { });
     FluxDispatcher.unsubscribe("MESSAGE_CREATE", onCreate);
     FluxDispatcher.unsubscribe("MESSAGE_UPDATE", onUpdate);
 }

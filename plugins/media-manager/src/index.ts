@@ -117,8 +117,9 @@ export default {
                         setMirror(dm, target, fromNow);
                     }
                     if (fromNow) return void showToast(`New messages here will be copied to ${channelLabel(target)}`);
-                    showToast(`Copying this DM to ${channelLabel(target)} (about one message a second)`);
-                    catchUp(dm, n => showToast(`${n} copied so far…`))
+                    showToast(`Copying this DM to ${channelLabel(target)} slowly (a post every 15-20s, max 150 a day) so Discord doesn't flag it`);
+                    let told = 0;
+                    catchUp(dm, n => { if (n - told >= 100) showToast(`${told = n} copied so far…`); })
                         .then(n => showToast(`DM copy up to date${n ? `: ${n} copied` : ""}`))
                         .catch(e => showToast(`DM copy stopped: ${e?.message ?? e}`));
                 }

@@ -12,6 +12,10 @@ export interface Media {
     height: number;
     video?: boolean;
     gif?: boolean;
+    /** chat the message is in */
+    channelId?: string;
+    /** who posted it */
+    authorId?: string;
 }
 
 const DISCORD_CDN = /^https?:\/\/(?:cdn\.discordapp\.com|media\.discordapp\.net)\//;
@@ -22,10 +26,17 @@ export const favLink = (url: string) => DISCORD_CDN.test(url) ? url.split(/[?#]/
 
 const pathOf = (url: string) => url.replace(/^https?:\/\/[^/]+/, "").split(/[?#]/)[0];
 
-/** Pictures, videos and GIFs in a message (attachments + embeds). */
+/** The messages a forward carries (the app's records and the API use different names). */
+export const forwardedOf = (message: Any | undefined): Any[] =>
+    [...(message?.messageSnapshots ?? message?.message_snapshots ?? [])].map((s: Any) => s?.message).filter(Boolean);
+
+/** Pictures, videos and GIFs in a message (attachments + embeds), forwarded ones included. */
 export function mediaOf(message: Any | undefined): Media[] {
     const out: Media[] = [];
     if (!message) return out;
+    for (const inner of forwardedOf(message)) {
+        out.push(...mediaOf({ ...inner, channel_id: undefined, author: undefined, messageSnapshots: undefined, message_snapshots: undefined }));
+    }
     for (const a of message.attachments ?? []) {
         if (!a?.url) continue;
         const type: string = a.content_type ?? a.contentType ?? "";
@@ -66,7 +77,9 @@ export function mediaOf(message: Any | undefined): Media[] {
     }
     // same file twice (attachment + embed) -> once
     const seen = new Set<string>();
-    return out.filter(m => !seen.has(pathOf(m.url)) && !!seen.add(pathOf(m.url)));
+    const channelId: string | undefined = message.channel_id;
+    const authorId: string | undefined = message.author?.id;
+    return out.filter(m => !seen.has(pathOf(m.url)) && !!seen.add(pathOf(m.url))).map(m => ({ ...m, channelId, authorId }));
 }
 
 /**
