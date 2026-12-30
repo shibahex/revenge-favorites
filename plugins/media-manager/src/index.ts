@@ -4,6 +4,7 @@ import { React, ReactNative as RN } from "@vendetta/metro/common";
 import { showToast } from "@vendetta/ui/toasts";
 
 import { favoritesChannel, getChannelFavs, reloadChannel, setFavoritesChannel, startChannel, stopChannel } from "./channel";
+import { startAppTags, stopAppTags } from "./appTags";
 import { startSent, stopSent } from "./sent";
 import { catchUp, channelLabel, isCopying, isDm, mirrorOf, parseChannel, removeMirror, setMirror, startDmSync, stopDmSync } from "./dmSync";
 import { setFullHint } from "./data";
@@ -34,6 +35,7 @@ export default {
             startPhoneSync();
             startDmSync();
             startSent();
+            startAppTags();
         } catch (e) {
             logger.error("[Media Manager] failed to start", e);
         }
@@ -152,6 +154,7 @@ export default {
         stopPhoneSync();
         stopDmSync();
         stopSent();
+        stopAppTags();
         unregisterDms?.();
         unregisterDms = null;
         unregisterChannel?.();

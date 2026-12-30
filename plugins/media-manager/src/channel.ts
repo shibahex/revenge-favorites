@@ -20,8 +20,8 @@ export interface ChannelFav {
     tags: string[];
     content: string;
     added: number;
-    /** posted by the Reddit Favorites app's webhook: we can't edit those messages */
-    hook?: boolean;
+    /** the Reddit Favorites app's webhook that posted it: edits go through that webhook */
+    hook?: string;
 }
 export interface SyncMessage { id: string; url: string; }
 
@@ -97,8 +97,55 @@ const newer = (a: string, b: string) => (a.length - b.length) || (a > b ? 1 : a 
 const mine = (m: Any) => m?.id && m.author?.id === currentUserId();
 /** Posts from the Reddit Favorites Android app, which saves through a webhook with this name. */
 const fromApp = (m: Any) => !!m?.id && !!(m.webhook_id ?? m.webhookId) && m.author?.username === "Reddit Favorites";
-/** message id -> tags changed here, for webhook posts (only their webhook can edit them) */
+/** message id -> tags changed here that aren't in the webhook's message yet */
 const hookTags = (): Record<string, string[]> => acct().hookTags ??= {};
+
+/* ---------- the app's webhook (a message can only be edited by whoever posted it) ---------- */
+
+/** webhook id -> its token, kept in memory only */
+const hookTokens = new Map<string, Promise<string>>();
+function hookToken(id: string): Promise<string> {
+    let t = hookTokens.get(id);
+    if (!t) {
+        t = api("GET", `/webhooks/${id}`).then(w => {
+            if (!w?.token) throw new Error("no access to the webhook");
+            return w.token as string;
+        });
+        hookTokens.set(id, t);
+        t.catch(() => hookTokens.delete(id));
+    }
+    return t;
+}
+
+/** Edits one of the webhook's messages. Its token is the only login used here, never your account's. */
+export async function editHookMessage(hook: string, messageId: string, content: string) {
+    const token = await hookToken(hook);
+    const res = await fetch(`https://discord.com/api/v10/webhooks/${hook}/${token}/messages/${messageId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, allowed_mentions: { parse: [] } })
+    });
+    if (!res.ok) throw new Error(`Discord said ${res.status}`);
+}
+
+/** The app keeps one message for the tag list, which it can read back (a webhook can't read a channel). */
+export const TAG_LIST = "Media Manager tag list";
+export interface TagListMessage { id: string; hook: string; content: string; }
+let tagList: TagListMessage | null = null;
+export const tagListMessage = () => tagList;
+const tagListListeners = new Set<() => void>();
+export const onTagListMessage = (fn: () => void) => (tagListListeners.add(fn), () => void tagListListeners.delete(fn));
+
+/** True if the message is a tag list (the newest one is used). */
+function noteTagList(m: Any): boolean {
+    if (!fromApp(m) || !String(m.content ?? "").startsWith(TAG_LIST)) return false;
+    if (!tagList || newer(m.id, tagList.id) >= 0) {
+        const isNew = tagList?.id !== m.id;
+        tagList = { id: m.id, hook: m.webhook_id ?? m.webhookId, content: m.content };
+        if (isNew) tagListListeners.forEach(fn => fn());
+    }
+    return true;
+}
 
 function syncIn(m: Any): SyncMessage | null {
     if (!mine(m)) return null;
@@ -110,7 +157,7 @@ function favsIn(m: Any): ChannelFav[] {
     // DM copies from /syncdms (desktop) aren't favorites
     const hook = fromApp(m);
     if ((!mine(m) && !hook) || syncIn(m) || String(m.content ?? "").startsWith("-# DM ·")) return [];
-    const base = { messageId: m.id, tags: (hook && hookTags()[m.id]) || tagsInText(m.content ?? ""), content: m.content ?? "", added: addedAt(m.id), hook };
+    const base = { messageId: m.id, tags: (hook && hookTags()[m.id]) || tagsInText(m.content ?? ""), content: m.content ?? "", added: addedAt(m.id), hook: hook ? (m.webhook_id ?? m.webhookId) as string : undefined };
     const out: ChannelFav[] = [];
     for (const a of m.attachments ?? []) {
         const type: string = a.content_type ?? a.contentType ?? "";
@@ -151,12 +198,14 @@ async function readChannel() {
     try {
         const all: ChannelFav[] = [];
         const found: SyncMessage[] = [];
+        tagList = null;
         let before = "";
         for (let page = 0; page < MAX_PAGES; page++) {
             const msgs = await api("GET", `/channels/${ch}/messages`, undefined, { limit: "100", ...(before ? { before } : {}) });
             // a failed read must never look like an empty channel (the sync would take it as "no file")
             if (!Array.isArray(msgs)) throw new Error("Discord didn't return the channel's messages");
             for (const m of msgs) {
+                if (noteTagList(m)) continue;
                 all.push(...favsIn(m));
                 const s = syncIn(m);
                 if (s) found.push(s);
@@ -169,6 +218,13 @@ async function readChannel() {
         loadedAt = Date.now();
         setList(all);
         setSyncs(found);
+        // tag changes that couldn't be written last time
+        const waiting = hookTags();
+        for (const id of Object.keys(waiting)) {
+            const f = all.find(x => x.messageId === id);
+            if (!f) delete waiting[id];
+            else saveTagsSoon(id);
+        }
     } catch (e) {
         logger.error("[Media Manager] couldn't read the favorites channel", e);
     } finally {
@@ -183,6 +239,7 @@ export function refreshIfStale() {
 /** Messages coming and going in the channel, from any device. */
 const onCreate = ({ message: m }: Any) => {
     if (m?.channel_id !== favoritesChannel()) return;
+    if (noteTagList(m)) return;
     const s = syncIn(m);
     if (s) return void setSyncs([s, ...syncs.filter(x => x.id !== s.id)]);
     const found = favsIn(m);
@@ -247,8 +304,12 @@ export function setChannelTags(url: string, tags: string[]) {
     const f = channelFavOf(url);
     if (!f) return;
     setList(list.map(x => x.messageId === f.messageId ? { ...x, tags } : x));
-    if (f.hook) return void (hookTags()[f.messageId] = tags);
-    dirty.add(f.messageId);
+    if (f.hook) hookTags()[f.messageId] = tags;
+    saveTagsSoon(f.messageId);
+}
+
+function saveTagsSoon(messageId: string) {
+    dirty.add(messageId);
     clearTimeout(tagTimer);
     tagTimer = setTimeout(async () => {
         const ch = favoritesChannel();
@@ -257,9 +318,16 @@ export function setChannelTags(url: string, tags: string[]) {
             const f = list.find(x => x.messageId === id);
             if (!f) continue;
             const content = withTagsLine(f.content, f.tags);
-            if (content === f.content) continue;
+            if (content === f.content) {
+                delete hookTags()[id];
+                continue;
+            }
             try {
-                await api("PATCH", `/channels/${ch}/messages/${id}`, { content });
+                if (f.hook) {
+                    await editHookMessage(f.hook, id, content);
+                    // unless they were changed again meanwhile
+                    if (!dirty.has(id)) delete hookTags()[id];
+                } else await api("PATCH", `/channels/${ch}/messages/${id}`, { content });
                 setList(list.map(x => x.messageId === id ? { ...x, content } : x));
             } catch (e) {
                 logger.warn("[Media Manager] couldn't update tags", e);

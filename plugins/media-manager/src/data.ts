@@ -176,6 +176,9 @@ export function replaceTag(from: string, to: string, folder = "") {
     for (const [url, list] of Object.entries(a.tags)) {
         if (list.includes(from)) a.tags[url] = [...new Set(list.map(t => t === from ? target : t))];
     }
+    for (const f of getChannelFavs()) {
+        if (f.tags.includes(from)) setChannelTags(f.url, [...new Set(f.tags.map(t => t === from ? target : t))]);
+    }
     setLines(a.rules.split("\n").filter(l => {
         const t = l.trim();
         if (!t || t.startsWith("#") || headerOf(t)) return true;
