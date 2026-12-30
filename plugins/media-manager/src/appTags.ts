@@ -4,7 +4,7 @@
 import { logger } from "@vendetta";
 
 import { channelReady, editHookMessage, favoritesChannel, onTagListMessage, TAG_LIST, tagListMessage } from "./channel";
-import { allFavorites, hiddenTagNames, onDataChange, tagNames, tagsOf, unlistedTags } from "./data";
+import { getFolders, hiddenTagNames, onDataChange, unlistedTags } from "./data";
 
 /** Discord's message limit is 2000 */
 const MAX = 1900;
@@ -12,14 +12,11 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let written = "";
 const offs: (() => void)[] = [];
 
-/** Most used first; tags in hidden folders stay out. */
+/** Same order as the Media Manager; tags in hidden folders stay out. */
 function listText(): string {
     const hidden = hiddenTagNames();
-    const counts = new Map<string, number>();
-    for (const f of allFavorites()) for (const t of tagsOf(f.url)) counts.set(t, (counts.get(t) ?? 0) + 1);
-    const names = [...new Set([...tagNames(), ...unlistedTags()])]
-        .filter(t => !hidden.has(t) && !/[,\n]/.test(t))
-        .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || a.localeCompare(b));
+    const names = [...new Set([...getFolders(false).flatMap(f => f.tags.map(t => t.name)), ...unlistedTags()])]
+        .filter(t => !hidden.has(t) && !/[,\n]/.test(t));
     let text = "";
     for (const n of names) {
         if (text.length + n.length + 2 > MAX) break;
