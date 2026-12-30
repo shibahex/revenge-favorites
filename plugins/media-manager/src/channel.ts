@@ -20,6 +20,8 @@ export interface ChannelFav {
     tags: string[];
     content: string;
     added: number;
+    /** posted by the Reddit Favorites app's webhook: we can't edit those messages */
+    hook?: boolean;
 }
 export interface SyncMessage { id: string; url: string; }
 
@@ -93,6 +95,10 @@ const addedAt = (id: string) => Math.floor(Number(id) / 4194304) + 1420070400000
 /** snowflake compare without BigInt: longer is newer, else compare as text */
 const newer = (a: string, b: string) => (a.length - b.length) || (a > b ? 1 : a < b ? -1 : 0);
 const mine = (m: Any) => m?.id && m.author?.id === currentUserId();
+/** Posts from the Reddit Favorites Android app, which saves through a webhook with this name. */
+const fromApp = (m: Any) => !!m?.id && !!(m.webhook_id ?? m.webhookId) && m.author?.username === "Reddit Favorites";
+/** message id -> tags changed here, for webhook posts (only their webhook can edit them) */
+const hookTags = (): Record<string, string[]> => acct().hookTags ??= {};
 
 function syncIn(m: Any): SyncMessage | null {
     if (!mine(m)) return null;
@@ -102,8 +108,9 @@ function syncIn(m: Any): SyncMessage | null {
 
 function favsIn(m: Any): ChannelFav[] {
     // DM copies from /syncdms (desktop) aren't favorites
-    if (!mine(m) || syncIn(m) || String(m.content ?? "").startsWith("-# DM ·")) return [];
-    const base = { messageId: m.id, tags: tagsInText(m.content ?? ""), content: m.content ?? "", added: addedAt(m.id) };
+    const hook = fromApp(m);
+    if ((!mine(m) && !hook) || syncIn(m) || String(m.content ?? "").startsWith("-# DM ·")) return [];
+    const base = { messageId: m.id, tags: (hook && hookTags()[m.id]) || tagsInText(m.content ?? ""), content: m.content ?? "", added: addedAt(m.id), hook };
     const out: ChannelFav[] = [];
     for (const a of m.attachments ?? []) {
         const type: string = a.content_type ?? a.contentType ?? "";
@@ -188,7 +195,7 @@ const onUpdate = ({ message: m }: Any) => {
     }
     if (!m.author || (!m.attachments && !m.embeds)) {
         if (typeof m.content !== "string") return;
-        const tags = tagsInText(m.content);
+        const tags = hookTags()[m.id] ?? tagsInText(m.content);
         return void setList(list.map(f => f.messageId === m.id ? { ...f, tags, content: m.content } : f));
     }
     const found = favsIn(m);
@@ -240,6 +247,7 @@ export function setChannelTags(url: string, tags: string[]) {
     const f = channelFavOf(url);
     if (!f) return;
     setList(list.map(x => x.messageId === f.messageId ? { ...x, tags } : x));
+    if (f.hook) return void (hookTags()[f.messageId] = tags);
     dirty.add(f.messageId);
     clearTimeout(tagTimer);
     tagTimer = setTimeout(async () => {
